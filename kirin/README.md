@@ -1,0 +1,124 @@
+# Kuna for Kirin
+
+This is upstream Kuna (github.com/Noelo-Lab/kuna) plus a short series of patches
+that Kirin needs. It is a private fork, `tropicaaal/kuna-kirin`. Remotes:
+`upstream` is Noelo-Lab, and pushing to it is disabled in this clone; `origin`
+is the private fork.
+
+Every change is opt-in behind a flag or option, so default output stays
+byte-identical to upstream's. Upstream's parity gates hold the fork to that.
+
+## Layout of the series
+
+- Branch `kirin` is an upstream release tag plus the fork's commits, never a
+  merge. Each commit is one feature, and its subject starts with `kirin:`.
+- `kirin/` holds the fork's tooling and docs. Upstream never touches it, so it
+  cannot conflict.
+- New code goes in new files named `kirin_*`. Upstream files get only small
+  hooks that call into those files. Every hook is marked with a `(kirin)`
+  comment and listed below.
+- `kirin/PATCHLEVEL` counts releases of the series. Bump it when the fork's
+  behaviour changes. The binary reports `<upstream>-kirin.<PATCHLEVEL>` (see
+  `kirin/version.sh`), and Kirin pins that exact string.
+
+## Moving to a new upstream release
+
+```sh
+kirin/rebase.sh latest      # or a tag: kirin/rebase.sh v1.1012
+kirin/check.sh              # upstream's four gates + lint + the fork's tests
+kirin/build.sh ~/Projects/kirin/runtime/kuna/kuna
+```
+
+`rebase.sh` keeps the old series as branch `kirin-on-<old tag>` and prints
+`git range-diff` so you can review how each patch moved. rerere is on, so a
+conflict you resolve once is replayed automatically next time. After
+installing the binary, update Kirin's `TESTED_VERSION` and run Kirin's live
+tests against it.
+
+When a hook conflicts, the usual cause is upstream editing the lines around it.
+Reapply the hook as described in the inventory, beside whatever upstream
+changed. A *silent* break is more likely than a conflict: upstream adds a new
+path that bypasses a hook, such as a new place that prints field names. The
+fork's tests are written to catch those, so read their failures first.
+
+## Hook inventory
+
+### 1. Token map in `decompile --json` (`--tokens`)
+
+`kuna decompile BIN F --json --tokens` adds `tokens` and `tokens_error` to each
+function record. This is the token source map that the WASM inspect view
+already gets (`kuna_console::inspect::FuncDetail`). The map is verified against
+`code`; when it can't be verified, `tokens` is empty and `tokens_error` says
+why.
+
+Each token has `line` (1-based), `col` and `len` (UTF-16 units), `kind`
+(syntax, variable, op, funcname, type, field, comment, label or value) and
+`text`. When known, it also has:
+
+- `address`: the instruction it stands for;
+- `callee`: the called function's entry;
+- `var`: an index into `variables`;
+- `decl`: local, param, return or function;
+- `type`: the type's name, or, for a field, the name of the type that owns it;
+- `field`: a field's ident, meaning the byte offset in a structure or the member
+  ordinal in a union;
+- `global`: the address of the global data it names.
+
+Error records have no token keys. The map is captured in-process; `--jobs`
+workers do not carry it.
+
+| File | Hook |
+|---|---|
+| `kuna-cli/src/kirin_tokens.rs` (new) | the JSON keys |
+| `kuna-cli/src/main.rs` | `mod kirin_tokens;` |
+| `kuna-cli/src/decompile.rs` | `"--tokens"` arm in `main`'s flag loop: forwarded, needs `--json` (`record_flag`) |
+| `kuna-cli/src/decompile_all.rs` | `Args::tokens` (field, `serial()`, parser `let`/arm/literal), `want_tokens: args.tokens` in `decompile_entries`, `kirin_tokens::fields` in `function_json` |
+| `kuna-decomp/src/p9_emit/kirin_fieldowner.rs` (new) | the owner table |
+| `kuna-decomp/src/p9_emit/mod.rs` | `pub mod kirin_fieldowner;` |
+| `kuna-decomp/src/p9_emit/printc.rs` | `PrintC::kirin_owners` (field and `new()`); `record(true/false)` around `doc_function_tokens`; `markup_for_atom` reads `AtomData::Ct`; each field `Atom::field` passes `self.kirin_owners.mark(&parent)` instead of `0`: the struct-truncation site, the union-field site, the `field_0x` member site, and `PartialEntry::Member`'s third value (both pushes, plus the emit loop) |
+| `kuna-decomp/src/p9_emit/prettyprint.rs` | `EmitToken::field_ident` (field, `None` in `TokenCapture::push`, set in `EmitMarkup::tag_field`) |
+| `kuna-decomp/src/p9_emit/kuna_srcmap.rs` (+ tests) | `CodeToken::field_ident`, copied in `resolve` |
+
+The owners of bit-field tokens are not recorded yet (`push_bitfield_atom`
+passes `0`).
+
+Test: `kuna-cli/tests/kirin_tokens_cli.rs`.
+
+### 2. Caller types before debug info (`--types-first`)
+
+`kuna decompile … --types-first --assert 'typedef …'` parses the `typedef`
+directives into the fresh architecture's type table just before the load-time
+analysis passes. The DWARF builder already reuses a complete aggregate, or an
+enum of the same width, that holds a name, so every prototype, global and local
+it builds names the caller's type. Without the flag, the same directive is
+rejected ("Cannot redefine a completed record") whenever the debug info defines
+that name. Each directive's outcome is still reported in `assertions[]`, from
+the early parse. Prototype, `data` and local `type`/`name` directives already
+outrank debug info, so they need no change.
+
+Limits:
+
+- The caller's type must use the name debug info gives it. A renamed type
+  coexists with the debug-info one instead of replacing it.
+- A debug-info enum whose width differs from the caller's leaves the name to the
+  caller and gets no type of its own.
+
+| File | Hook |
+|---|---|
+| `kuna-console/src/kirin_typesfirst.rs` (new) | stage / apply / outcome |
+| `kuna-console/src/lib.rs` | `pub mod kirin_typesfirst;` |
+| `kuna-console/src/engine.rs` | `kirin_typesfirst::apply(sleigh.base().unwrap())` right before `run_default_analyses_per_pass` (the only call) |
+| `kuna-console/src/assertions.rs` | `Body::Typedef` arm of `apply_one_program_scoped` returns `kirin_typesfirst::outcome` when there is one |
+| `kuna-cli/src/decompile_all.rs` | `Args::types_first` (same places as `tokens`), `kirin_typesfirst::stage` before the bootstrap in `load_program_with_rust_profiles` |
+| `kuna-cli/src/decompile.rs` | `"--types-first"` arm, like `--tokens` |
+
+Test: `kuna-cli/tests/kirin_typesfirst_cli.rs` (the vendored `dwarfstructs_x86_64` fixture).
+
+## Known failures unrelated to the fork
+
+On a machine without MinGW binutils, the `pe32_*` CLI tests and
+`narrow_switch_labels` cannot link their samples.
+`mapped_array_c::arm_copy_…` and
+`stack_float_snapshot::stack_float_snapshots_keep_bits_at_both_point_lanes`
+also fail on unmodified v1.1007 here, depending on the local toolchain. Compare
+against the base tag before treating these as regressions.
