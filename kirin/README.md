@@ -133,6 +133,23 @@ requests on stdin and stdout, one JSON object per line. Answer lines start with
 - `decompile {address, program, assertions, language}` answers with
   `decompile-all --json`'s document for one function. `program` takes
   `prototype` and `data` directives; `assertions` takes function-scoped ones.
+- `identify {functions, flirt, fid, lanes}` names library functions at the
+  caller's function starts. `functions` lists `{address, name?}`; a name is
+  one the caller already has, so it is never renamed and FLIRT's reference
+  checks read it. The request builds the Listing the load-time passes build
+  (`Listing::build_with_meta_planned_without_image`, partition only), seeded
+  with those starts instead of the engine's discovery, and runs the passes'
+  own matchers over it: `flirt::match_all` with reference sites over the
+  `.sig` files in `flirt`, and `fid::fingerprint_function` looked up in each
+  `.fid` database in `fid`, taking a name when its bucket holds one. The
+  answer lists `names` (`address`, `name`, `by`: `flirt` or `fid`; FLIRT's
+  mangled names are demangled by `demangle::demangle_name`, as the engine
+  names a program's own symbols; each
+  database answers on its own, so the caller arbitrates) and what became of
+  each file (`signatures`, `fid_databases`). `lanes` sets the walk's decode
+  lanes (`KUNA_DECODE_JOBS`, in the request's own process). No matcher is
+  changed and no `--option` is needed, so raw images, objects and functions
+  the caller found later are matched the same way.
 - `cancel {id}` kills that request.
 
 A decompile leaves state behind (a callee's prototype, interned types), so on
@@ -143,9 +160,9 @@ only that request. Elsewhere requests run one at a time in the server itself.
 
 | File | Hook |
 |---|---|
-| `kuna-cli/src/kirin_serve.rs`, `kirin_serve/layouts.rs` (new) | the server and the layout installer |
+| `kuna-cli/src/kirin_serve.rs`, `kirin_serve/layouts.rs`, `kirin_serve/identify.rs` (new) | the server, the layout installer and the signature request |
 | `kuna-cli/src/main.rs` | `mod kirin_serve;` and the `("serve", kirin_serve::run)` row in `COMMANDS` |
-| `kuna-cli/Cargo.toml` | `libc` for Unix (fork, poll, rlimit) |
+| `kuna-cli/Cargo.toml` | `libc` for Unix (fork, poll, rlimit); `flirt-sig` (already a `kuna-analysis` dependency) for `identify` |
 | `kuna-console/src/kirin_typesfirst.rs` | `stage_installer`, run by `apply` after the staged declarations (no new hook in upstream files) |
 
 Test: `kuna-cli/tests/kirin_serve_cli.rs`.

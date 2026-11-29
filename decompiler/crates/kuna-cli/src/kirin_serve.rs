@@ -23,6 +23,7 @@
 //! stdout. Each answer line starts with [`MARK`], so other output on stdout is
 //! never mistaken for one, and carries its request's `id`.
 
+mod identify;
 mod layouts;
 
 use std::io::Write;
@@ -61,6 +62,17 @@ enum Request {
         assertions: Vec<String>,
         /// A print language (`rust-language`); none keeps the program's.
         language: Option<String>,
+    },
+    /// Library function names at the caller's function starts ([`identify`]).
+    Identify {
+        id: u64,
+        functions: Vec<identify::Start>,
+        #[serde(default)]
+        flirt: Vec<std::path::PathBuf>,
+        #[serde(default)]
+        fid: Vec<std::path::PathBuf>,
+        #[serde(default)]
+        lanes: Option<usize>,
     },
     Cancel {
         id: u64,
@@ -258,6 +270,11 @@ fn serve(args: Args) -> i32 {
                 let session = session.as_mut().ok_or("load the program first")?;
                 decompile(session, address, &program, &assertions, language.as_deref())
             })),
+            Request::Identify { id, functions, flirt, fid, lanes } => (id, guarded(|| {
+                let session = session.as_ref().ok_or("load the program first")?;
+                let query = identify::Query { functions: &functions, flirt: &flirt, fid: &fid, lanes };
+                identify::identify(&session.prog, &session.args.binary, query)
+            })),
             Request::Cancel { id } => (id, (failure("requests run one at a time here"), false)),
         };
         emit(&line(id, &fields));
@@ -402,6 +419,25 @@ mod unix {
                         let started = spawn(id, memory, || {
                             guarded(|| {
                                 decompile(loaded, address, &program, &assertions, language.as_deref())
+                            })
+                            .0
+                        });
+                        match started {
+                            Ok((pid, child)) => {
+                                children.insert(pid, child);
+                            }
+                            Err(error) => emit(&line(id, &failure(&error))),
+                        }
+                    }
+                    Request::Identify { id, functions, flirt, fid, lanes } => {
+                        let Some(loaded) = session.as_ref() else {
+                            emit(&line(id, &failure("load the program first")));
+                            continue;
+                        };
+                        let started = spawn(id, loaded.memory, || {
+                            guarded(|| {
+                                let query = identify::Query { functions: &functions, flirt: &flirt, fid: &fid, lanes };
+                                identify::identify(&loaded.prog, &loaded.args.binary, query)
                             })
                             .0
                         });

@@ -24,6 +24,9 @@ serde_json = { version = "1", features = ["raw_value"] }
 sha2 = "0.11"
 tempfile = "3.27"
 
+# (kirin) `kuna serve`'s identify request parses FLIRT files (already built for kuna-analysis).
+flirt-sig.workspace = true
+
 # (kirin) `kuna serve` forks a child per request.
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

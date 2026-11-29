@@ -148,3 +148,70 @@ fn requests_run_at_once_and_one_can_be_cancelled() {
     let unreadable = server.ask(serde_json::json!({ "op": "decompile", "id": 21, "address": 1, "language": "no-language" }));
     assert_eq!(unreadable["ok"], false, "{unreadable}");
 }
+
+fn repo_fixture(path: &str) -> String {
+    common::repo_root().join("tests/fixtures").join(path).to_str().unwrap().to_owned()
+}
+
+fn identified(answer: &serde_json::Value) -> Vec<(u64, String, String)> {
+    assert_eq!(answer["ok"], true, "{answer}");
+    let mut names: Vec<_> = answer["names"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| {
+            (n["address"].as_u64().unwrap(), n["name"].as_str().unwrap().to_owned(), n["by"].as_str().unwrap().to_owned())
+        })
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn identify_matches_signatures_at_the_callers_starts() {
+    // FLIRT modules told apart by the names their call sites reach, which
+    // later rounds supply.
+    let callees = repo_fixture("fid/callees/prog");
+    let mut server = Server::start(&callees);
+    assert_eq!(server.ask(serde_json::json!({ "op": "load", "id": 1 }))["ok"], true);
+    let starts: Vec<_> = [0x401000u64, 0x401020, 0x401040, 0x401060]
+        .iter()
+        .map(|a| serde_json::json!({ "address": a }))
+        .collect();
+    let sig = repo_fixture("flirt/callees.sig");
+    let answer = server.ask(serde_json::json!({
+        "op": "identify", "id": 2, "functions": starts, "flirt": [sig, "/nonexistent.sig"],
+    }));
+    assert_eq!(
+        identified(&answer),
+        [
+            (0x401000, "scale_a".into(), "flirt".into()),
+            (0x401020, "scale_b".into(), "flirt".into()),
+            (0x401040, "wrap_a".into(), "flirt".into()),
+            (0x401060, "wrap_b".into(), "flirt".into()),
+        ]
+    );
+    let statuses: Vec<_> = answer["signatures"].as_array().unwrap().iter().map(|s| s["status"].clone()).collect();
+    assert_eq!(statuses, ["loaded", "unreadable"]);
+    // A name the caller already gives a function is not handed out again.
+    let mut known = starts.clone();
+    known[0] = serde_json::json!({ "address": 0x401000u64, "name": "scale_a" });
+    let answer = server.ask(serde_json::json!({ "op": "identify", "id": 3, "functions": known, "flirt": [sig] }));
+    assert!(identified(&answer).iter().all(|(a, n, _)| *a != 0x401000 && n != "scale_a"), "{answer}");
+
+    // A function-ID database names a stripped function at a start the caller
+    // lists, and only there.
+    let prog = repo_fixture("fid/prog");
+    let db = repo_fixture("fid/lib.fid");
+    let mut server = Server::start(&prog);
+    assert_eq!(server.ask(serde_json::json!({ "op": "load", "id": 1 }))["ok"], true);
+    let answer = server.ask(serde_json::json!({
+        "op": "identify", "id": 2, "functions": [{ "address": 0x4017c0u64 }, { "address": 0x401000u64 }], "fid": [db],
+    }));
+    assert!(identified(&answer).contains(&(0x4017c0, "kuna_crc32".into(), "fid".into())), "{answer}");
+    assert_eq!(answer["fid_databases"][0]["status"], "loaded");
+    let answer = server.ask(serde_json::json!({
+        "op": "identify", "id": 3, "functions": [{ "address": 0x401000u64 }], "fid": [db],
+    }));
+    assert!(identified(&answer).iter().all(|(a, ..)| *a != 0x4017c0), "{answer}");
+}
