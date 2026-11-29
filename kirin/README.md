@@ -114,6 +114,42 @@ Limits:
 
 Test: `kuna-cli/tests/kirin_typesfirst_cli.rs` (the vendored `dwarfstructs_x86_64` fixture).
 
+### 3. Resident engine (`kuna serve`)
+
+`kuna serve BIN [decompile-all load flags]` keeps one program loaded and answers
+requests on stdin and stdout, one JSON object per line. Answer lines start with
+`kirin-serve ` and echo their request's `id`.
+
+- `load {types, memory}` must come first. `types` holds C `declarations` (enums,
+  forward declarations) and `records` given as exact layouts: `name`, `union`,
+  `size`, `align`, `fields` (`name`, `ty` a C declarator of `_`, `offset`) and
+  `bits` (unit `offset`/`size`, `lsb`, `width`). Records are installed verbatim
+  with `set_fields_struct_raw` / `set_fields_union_raw`, the entry points the
+  DWARF builder uses, just before the load-time passes (the same point as
+  `--types-first`). So packed, padded and misaligned layouts need no grammar
+  extension. The answer lists the types refused (`types`). `memory` is the
+  allowance each request may allocate (Linux `RLIMIT_DATA` above the
+  server's data segment).
+- `decompile {address, program, assertions, language}` answers with
+  `decompile-all --json`'s document for one function. `program` takes
+  `prototype` and `data` directives; `assertions` takes function-scoped ones.
+- `cancel {id}` kills that request.
+
+A decompile leaves state behind (a callee's prototype, interned types), so on
+Unix every request runs in a forked child on a copy-on-write copy of the loaded
+program. The copy is discarded with the child. Answers match a fresh `kuna
+decompile`, requests run in parallel, and a crash or allocation failure loses
+only that request. Elsewhere requests run one at a time in the server itself.
+
+| File | Hook |
+|---|---|
+| `kuna-cli/src/kirin_serve.rs`, `kirin_serve/layouts.rs` (new) | the server and the layout installer |
+| `kuna-cli/src/main.rs` | `mod kirin_serve;` and the `("serve", kirin_serve::run)` row in `COMMANDS` |
+| `kuna-cli/Cargo.toml` | `libc` for Unix (fork, poll, rlimit) |
+| `kuna-console/src/kirin_typesfirst.rs` | `stage_installer`, run by `apply` after the staged declarations (no new hook in upstream files) |
+
+Test: `kuna-cli/tests/kirin_serve_cli.rs`.
+
 ## Known failures unrelated to the fork
 
 On a machine without MinGW binutils, the `pe32_*` CLI tests and

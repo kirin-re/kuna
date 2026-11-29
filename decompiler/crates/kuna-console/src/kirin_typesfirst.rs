@@ -13,6 +13,10 @@
 //! The CLI hands the directives over before the bootstrap ([`stage`]); the
 //! bootstrap parses them ([`apply`]); [`outcome`] gives each one's result to the
 //! program-scoped pass, which reports it in place of parsing it again.
+//!
+//! A caller that builds types itself (`kuna serve`, which installs exact record
+//! layouts) stages an installer instead ([`stage_installer`]); it runs at the
+//! same point, after any staged declarations.
 
 use std::cell::RefCell;
 
@@ -28,8 +32,18 @@ struct State {
     parsed: Vec<(String, Result<(), String>)>,
 }
 
+/// Builds types into a fresh architecture before its load-time passes.
+pub type Installer = Box<dyn FnOnce(&Architecture)>;
+
 thread_local! {
     static STATE: RefCell<State> = RefCell::new(State::default());
+    static INSTALLER: RefCell<Option<Installer>> = const { RefCell::new(None) };
+}
+
+/// Stage `install` for the next bootstrap on this thread. [`stage`] leaves it
+/// in place, so it may be staged before the CLI's loader runs.
+pub fn stage_installer(install: Installer) {
+    INSTALLER.with(|slot| *slot.borrow_mut() = Some(install));
 }
 
 fn declaration(decl: &str) -> String {
@@ -58,7 +72,12 @@ pub fn stage(directives: &[Directive], on: bool) {
 /// right before the load-time analysis passes).
 pub fn apply(arch: &Architecture) {
     let staged = STATE.with(|s| std::mem::take(&mut s.borrow_mut().staged));
+    let installer = INSTALLER.with(|slot| slot.borrow_mut().take());
     if staged.is_empty() {
+        if let Some(install) = installer {
+            let _load = arch.load_scope();
+            install(arch);
+        }
         return;
     }
     let _load = arch.load_scope();
@@ -73,6 +92,9 @@ pub fn apply(arch: &Architecture) {
         })
         .collect();
     STATE.with(|s| s.borrow_mut().parsed = parsed);
+    if let Some(install) = installer {
+        install(arch);
+    }
 }
 
 /// The result of `decl` if it was parsed before the analysis passes.

@@ -1006,3 +1006,5 @@ mod avr_ptr_machine_cast;
 mod kirin_tokens_cli;
 #[path = "kirin_typesfirst_cli.rs"]
 mod kirin_typesfirst_cli;
+#[path = "kirin_serve_cli.rs"]
+mod kirin_serve_cli;

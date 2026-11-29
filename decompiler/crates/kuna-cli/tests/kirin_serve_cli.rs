@@ -1,0 +1,150 @@
+//! (kirin) `kuna serve`: one loaded program answering decompile requests the
+//! way fresh `kuna decompile` runs would, with types installed as layouts.
+use crate::common;
+use std::io::{BufRead, BufReader, Write};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+
+struct Server {
+    child: Child,
+    input: ChildStdin,
+    output: BufReader<ChildStdout>,
+}
+
+impl Server {
+    fn start(binary: &str) -> Self {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_kuna"))
+            .args(["serve", binary, "--option", "structdefs", "on", "--tokens"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("spawn kuna serve");
+        let input = child.stdin.take().unwrap();
+        let output = BufReader::new(child.stdout.take().unwrap());
+        Self { child, input, output }
+    }
+    fn send(&mut self, request: serde_json::Value) {
+        writeln!(self.input, "{request}").unwrap();
+        self.input.flush().unwrap();
+    }
+    fn answer(&mut self) -> serde_json::Value {
+        loop {
+            let mut line = String::new();
+            assert!(self.output.read_line(&mut line).unwrap() > 0, "the server exited");
+            if let Some(answer) = line.strip_prefix("kirin-serve ") {
+                return serde_json::from_str(answer).unwrap();
+            }
+        }
+    }
+    fn ask(&mut self, request: serde_json::Value) -> serde_json::Value {
+        self.send(request);
+        self.answer()
+    }
+    fn code(&mut self, request: serde_json::Value) -> String {
+        let answer = self.ask(request);
+        assert_eq!(answer["ok"], true, "{answer}");
+        answer["document"]["functions"][0]["code"].as_str().unwrap().to_string()
+    }
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn address(binary: &str, name: &str) -> u64 {
+    let (stdout, stderr, code) = common::run_kuna(&["functions", binary, "--json"]);
+    assert_eq!(code, 0, "{stderr}");
+    let doc: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    doc["functions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["name"] == name)
+        .and_then(|f| f["address"].as_u64())
+        .unwrap()
+}
+
+fn cli_code(binary: &str, function: u64, extra: &[&str]) -> String {
+    let target = format!("0x{function:x}");
+    let mut args = vec![
+        "decompile", binary, &target, "--addr", "--json", "--option", "structdefs", "on",
+        "--tokens",
+    ];
+    args.extend(extra);
+    let (stdout, stderr, code) = common::run_kuna(&args);
+    assert_eq!(code, 0, "{stderr}");
+    let doc: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    doc["functions"][0]["code"].as_str().unwrap().to_string()
+}
+
+#[test]
+fn answers_read_like_fresh_runs_and_leave_nothing_behind() {
+    let fixture = common::fixture("dwarfstructs_x86_64");
+    let walk = address(&fixture, "walk_list");
+    let mut server = Server::start(&fixture);
+    let loaded = server.ask(serde_json::json!({ "op": "load", "id": 1 }));
+    assert_eq!(loaded["ok"], true, "{loaded}");
+    let plain = server.code(serde_json::json!({ "op": "decompile", "id": 2, "address": walk }));
+    assert_eq!(plain, cli_code(&fixture, walk, &[]));
+    // Program and function facts apply to their own request only.
+    let renamed = server.code(serde_json::json!({
+        "op": "decompile", "id": 3, "address": walk,
+        "program": [format!("prototype 0x{walk:x} int walk_list(struct Node *head)")],
+        "assertions": ["name head first"],
+    }));
+    assert!(renamed.contains("walk_list(Node *first)"), "{renamed}");
+    let again = server.code(serde_json::json!({ "op": "decompile", "id": 4, "address": walk }));
+    assert_eq!(again, plain);
+}
+
+#[test]
+fn records_are_installed_as_exact_layouts_before_the_debug_info() {
+    let fixture = common::fixture("dwarfstructs_x86_64");
+    let walk = address(&fixture, "walk_list");
+    let mut server = Server::start(&fixture);
+    // The debug info's `struct Node { int val; struct Node *next; }`, its
+    // fields renamed. The debug info adopts a record of its own size.
+    let loaded = server.ask(serde_json::json!({
+        "op": "load", "id": 1,
+        "types": {
+            "declarations": ["typedef no_such_t refused_t;"],
+            "records": [{
+                "name": "Node", "size": 16, "align": 8,
+                "fields": [
+                    { "name": "value", "ty": "int _", "offset": 0 },
+                    { "name": "link", "ty": "struct Node *_", "offset": 8 },
+                ],
+            }],
+        },
+    }));
+    assert_eq!(loaded["ok"], true, "{loaded}");
+    let refused = loaded["types"].as_array().unwrap();
+    assert_eq!(refused.len(), 1, "{loaded}");
+    assert_eq!(refused[0]["name"], "typedef no_such_t refused_t;");
+    let code = server.code(serde_json::json!({ "op": "decompile", "id": 2, "address": walk }));
+    assert!(code.contains("->value") && code.contains("->link"), "{code}");
+    assert!(!code.contains("->next"), "{code}");
+}
+
+#[test]
+fn requests_run_at_once_and_one_can_be_cancelled() {
+    let fixture = common::fixture("dwarfstructs_x86_64");
+    let walk = address(&fixture, "walk_list");
+    let mut server = Server::start(&fixture);
+    assert_eq!(server.ask(serde_json::json!({ "op": "load", "id": 1 }))["ok"], true);
+    for id in 10..14 {
+        server.send(serde_json::json!({ "op": "decompile", "id": id, "address": walk }));
+    }
+    server.send(serde_json::json!({ "op": "cancel", "id": 13 }));
+    let mut seen: Vec<u64> = (0..4).map(|_| server.answer()["id"].as_u64().unwrap()).collect();
+    seen.sort();
+    assert_eq!(seen, [10, 11, 12, 13]);
+    // A cancelled request leaves the server serving.
+    let after = server.ask(serde_json::json!({ "op": "decompile", "id": 20, "address": walk }));
+    assert_eq!(after["ok"], true, "{after}");
+    let unreadable = server.ask(serde_json::json!({ "op": "decompile", "id": 21, "address": 1, "language": "no-language" }));
+    assert_eq!(unreadable["ok"], false, "{unreadable}");
+}

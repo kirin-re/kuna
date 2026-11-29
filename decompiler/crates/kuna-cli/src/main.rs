@@ -25,6 +25,7 @@ mod interior;
 mod jobs;
 mod jsonfmt;
 mod kirin_tokens;
+mod kirin_serve; // (kirin)
 mod kuna_allocrelease;
 mod limits;
 mod listfile;
@@ -73,6 +74,7 @@ const COMMANDS: &[(&str, CommandHandler)] = &[
     ("fid", fid::run),
     ("flirt", flirt::run),
     ("rust-signatures", rust_signatures::run),
+    ("serve", kirin_serve::run), // (kirin)
 ];
 
 fn main() -> ExitCode {
