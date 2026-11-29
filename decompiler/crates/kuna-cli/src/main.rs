@@ -24,6 +24,7 @@ mod image;
 mod interior;
 mod jobs;
 mod jsonfmt;
+mod kirin_tokens;
 mod kuna_allocrelease;
 mod limits;
 mod listfile;

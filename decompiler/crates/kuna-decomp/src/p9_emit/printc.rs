@@ -1682,6 +1682,8 @@ pub struct PrintC {
     /// (kuna `rangetest`) The operator of the `&&`/`||` chain whose first
     /// clause is printing.
     pub(crate) range_chain_head: Option<&'static crate::printlanguage::OpToken>,
+    /// (kirin) Field-token owners of the markup document being printed.
+    pub(crate) kirin_owners: super::kirin_fieldowner::Owners,
 }
 
 impl Default for PrintC {
@@ -1695,6 +1697,7 @@ impl PrintC {
     /// `resetDefaultsPrintC`, printc.cc:118 / 1649).
     pub fn new() -> PrintC {
         PrintC {
+            kirin_owners: Default::default(),
             options: PrintCOptions::new(),
             context: PrintContext::new(),
             name: CAPABILITY_NAME.to_string(),
@@ -2300,6 +2303,9 @@ impl PrintC {
         if let crate::printlanguage::AtomData::Vn(vn_key) = atom.data {
             m.varref = resolve_var_ref(fd, vn_key);
         }
+        if let crate::printlanguage::AtomData::Ct(marker) = atom.data {
+            self.kirin_owners.markup(marker, &mut m);
+        }
         m
     }
 
@@ -2520,7 +2526,7 @@ use kuna_num::opcodes::OpCode;
 enum PartialEntry {
     /// `object_member` token: `.field` with the field's name + `ident`
     /// (printc.cc:2046-2052).
-    Member(String, int4),
+    Member(String, int4, usize),
     /// `subscript` token: `[index]` for an array element (printc.cc:2062-2070).
     Subscript(int4),
     /// Artificial `object_member` with no backing field (C++ `entry.field == 0`,
@@ -2675,10 +2681,12 @@ impl PrintC {
     ) -> (MarkupProvenance, Vec<crate::prettyprint::EmitToken>) {
         self.set_markup(true);
         self.emit.set_capture_tokens(true);
+        self.kirin_owners.record(true);
         self.emit_function_document(fd, arch);
         let _ = self.emit.flush();
         let provenance = self.emit.take_markup_provenance();
         let tokens = self.emit.take_markup_tokens();
+        self.kirin_owners.record(false);
         self.set_markup(false);
         (provenance, tokens)
     }
@@ -8558,7 +8566,7 @@ impl PrintC {
                                                 fname,
                                                 TagType::FieldToken,
                                                 crate::printlanguage::SyntaxHighlight::no_color,
-                                                0,
+                                                self.kirin_owners.mark(&ct),
                                                 fident,
                                                 op_key(op),
                                             ));
@@ -9667,7 +9675,7 @@ impl PrintC {
             fieldname,
             TagType::FieldToken,
             crate::printlanguage::SyntaxHighlight::no_color,
-            0,
+            self.kirin_owners.mark(&parent),
             fieldid,
             op_key(op),
         );
@@ -10874,7 +10882,7 @@ impl PrintC {
                     Ok(Some((idx, newoff))) => {
                         if let Some(f) = cur.get_field(idx) {
                             off = newoff;
-                            stack.push(PartialEntry::Member(f.name.clone(), f.ident));
+                            stack.push(PartialEntry::Member(f.name.clone(), f.ident, self.kirin_owners.mark(&cur)));
                             ct = Some(std::rc::Rc::clone(&f.field_type));
                             succeeded = true;
                         }
@@ -10934,7 +10942,7 @@ impl PrintC {
                             // !succeeded artificial-field fallthrough below.
                         } else {
                             off = newoff;
-                            stack.push(PartialEntry::Member(fname, fident));
+                            stack.push(PartialEntry::Member(fname, fident, self.kirin_owners.mark(&cur)));
                             ct = Some(ftype);
                             succeeded = true;
                         }
@@ -11109,7 +11117,7 @@ impl PrintC {
         // SUBSCRIPT then OBJECT_MEMBER, yielding `(v1.arr)[i]` not `(v1[i]).arr`.
         for entry in stack.iter().rev() {
             match entry {
-                PartialEntry::Member(_, _) | PartialEntry::Unnamed(_, _) => {
+                PartialEntry::Member(..) | PartialEntry::Unnamed(_, _) => {
                     // C++ both the field and the artificial-name entry use
                     // `entry.token = &object_member` (printc.cc:2049 / 2109).
                     self.push_op(&tokens::OBJECT_MEMBER, Some(op_key(op)));
@@ -11133,12 +11141,12 @@ impl PrintC {
         // (`push_integer(entry.offset,...)`, printc.cc:2133).
         for entry in stack {
             match entry {
-                PartialEntry::Member(fname, fident) => {
+                PartialEntry::Member(fname, fident, owner) => {
                     self.push_atom(&Atom::field(
                         fname.clone(),
                         TagType::FieldToken,
                         crate::printlanguage::SyntaxHighlight::no_color,
-                        0,
+                        *owner,
                         *fident,
                         op_key(op),
                     ));
@@ -12460,7 +12468,7 @@ impl PrintC {
                 crate::printlanguage::SyntaxHighlight::no_color,
                 // The Atom's ct marker is markup-only (the no-markup emitter
                 // ignores it); the field name/offset carry the rendering.
-                0,
+                self.kirin_owners.mark(&ct),
                 fieldid,
                 op_key(op),
             );

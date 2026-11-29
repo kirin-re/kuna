@@ -77,6 +77,8 @@ pub(crate) struct Args {
     /// record collections left out of the document. Omitting `variables` also
     /// sets `no_vars`, so the extraction is skipped too.
     pub(crate) omit: Omit,
+    /// (kirin) `--tokens` (`decompile --json`): add each record's token map.
+    pub(crate) tokens: bool,
     /// (kuna `coverage`) `--coverage` (`decompile-all --json`, whole binary
     /// only): add the run-level `coverage` object.
     pub(crate) coverage: bool,
@@ -173,6 +175,7 @@ impl Args {
             entry_seeds: Vec::new(),
             no_vars: false,
             omit: Omit::default(),
+            tokens: false,
             coverage: false,
             max_fn_seconds: 0,
             max_fn_memory: Some(0),
@@ -1504,6 +1507,7 @@ pub(crate) fn decompile_entries(
         want_provenance: args.wants_provenance(),
         single_target: targets.len() == 1,
         want_pointer_arguments: pointer_arguments,
+        want_tokens: args.tokens,
         ..DecompileOptions::default()
     };
     prog.arch_mut().kuna_tail_callee_batch = tail_callees;
@@ -2600,6 +2604,9 @@ fn function_json(
     if !omit.types {
         record.push(("types".into(), Json::Array(f.types.iter().map(type_json).collect())));
     }
+    if f.detail.is_some() {
+        record.extend(crate::kirin_tokens::fields(f));
+    }
     if !omit.variables && !f.stack_objects.is_empty() {
         record.push(("stack_objects".into(), Json::Array(
             f.stack_objects.iter().map(stack_object_json).collect(),
@@ -3022,6 +3029,7 @@ pub(crate) fn parse_args_with_filters(
     let mut entry_seeds: Vec<EntrySelector> = Vec::new();
     let mut lists = ListReader::default();
     let mut no_vars = false;
+    let mut tokens = false;
     let mut omit = Omit::default();
     let mut coverage = false;
     let mut max_fn_seconds: Option<u64> = None;
@@ -3074,6 +3082,7 @@ pub(crate) fn parse_args_with_filters(
                 }
             }
             "--no-vars" => no_vars = true,
+            "--tokens" if matches!(cmd, "decompile-all" | "decompile") => tokens = true,
             "--omit" if matches!(cmd, "decompile-all" | "decompile") => omit.add(&take(argv, &mut i, "--omit")?)?,
             "--coverage" if cmd == "decompile-all" => coverage = true,
             "--functions" => {
@@ -3407,6 +3416,7 @@ pub(crate) fn parse_args_with_filters(
             entry_seeds,
             no_vars,
             omit,
+            tokens,
             coverage,
             max_fn_seconds,
             max_fn_memory,

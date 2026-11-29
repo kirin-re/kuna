@@ -296,6 +296,9 @@ pub struct EmitToken {
     pub in_var_decl: bool,
     pub in_return_type: bool,
     pub in_proto: bool,
+    /// (kirin) A field token's ident in its owner (`tagField`'s `off`): the byte
+    /// offset in a structure, the member ordinal in a union.
+    pub field_ident: Option<int4>,
 }
 
 /// The column model of [`EmitNoMarkup`] replayed beside [`EmitMarkup`]: a line
@@ -349,6 +352,7 @@ impl TokenCapture {
                     in_var_decl: self.var_decl > 0,
                     in_return_type: self.return_type > 0,
                     in_proto: self.proto > 0,
+                    field_ident: None,
                 });
             }
             self.col += seg.encode_utf16().count();
@@ -1381,7 +1385,11 @@ impl Emit for EmitMarkup {
     }
     fn tag_field(&mut self, name: &str, hl: SyntaxHighlight, off: int4, markup: &MarkupRef) {
         self.record_association(markup);
+        let first = self.capture.as_ref().map_or(0, |c| c.out.len());
         self.capture(name, TokenKind::Field, hl, Some(markup), None);
+        if let Some(c) = self.capture.as_mut() {
+            c.out[first..].iter_mut().for_each(|t| t.field_ident = Some(off));
+        }
         let (tname, tid, op) = (markup.type_name.clone(), markup.type_id, markup.opref);
         self.with_encoder(|e| {
             e.open_element(&ids::ELEM_FIELD);

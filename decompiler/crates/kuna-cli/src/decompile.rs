@@ -1002,6 +1002,10 @@ pub fn main(argv: &[String]) -> Result<i32, String> {
                     return Err("duplicate --apply-rust-signatures".into());
                 }
             }
+            "--tokens" => {
+                record_flag = Some("--tokens");
+                forwarded.push(a.into());
+            }
             "--no-vars" => {
                 record_flag = Some("--no-vars");
                 forwarded.push(a.into());
