@@ -5372,6 +5372,9 @@ pub(crate) fn bootstrap_object(
     // XML <binaryimage> bootstrap never runs these, so the datatest parity oracle
     // is structurally untouched.
     let android_jni = crate::kuna_androidjni::load(sleigh.base().unwrap(), &bytes)?;
+
+    // (kirin) `--types-first`: the caller's types, before debug info builds its own.
+    crate::kirin_typesfirst::apply(sleigh.base().unwrap());
     let mut pending_analysis = kuna_analysis::passes::run_default_analyses_per_pass(
         &bytes,
         &loader,

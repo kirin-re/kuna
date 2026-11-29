@@ -1006,6 +1006,10 @@ pub fn main(argv: &[String]) -> Result<i32, String> {
                 record_flag = Some("--tokens");
                 forwarded.push(a.into());
             }
+            "--types-first" => {
+                record_flag = Some("--types-first");
+                forwarded.push(a.into());
+            }
             "--no-vars" => {
                 record_flag = Some("--no-vars");
                 forwarded.push(a.into());

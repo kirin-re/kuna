@@ -508,6 +508,10 @@ fn apply_one_program_scoped(prog: &mut ConsoleProgram, body: &Body) -> Result<()
                 .map_err(|e| e.explain().to_string())
         }
         Body::Typedef { decl } => {
+            // (kirin) Parsed before the analysis passes under `--types-first`.
+            if let Some(outcome) = crate::kirin_typesfirst::outcome(decl) {
+                return outcome;
+            }
             let org = data_org(prog);
             let text = with_semicolon(decl);
             let models = model_names(prog);

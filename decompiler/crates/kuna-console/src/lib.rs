@@ -65,3 +65,5 @@ mod kuna_projectfunctionnames;
 mod kuna_blobdata;
 mod kuna_dataidentifiers;
 mod kuna_stringoverlaps;
+// (kirin) `--types-first`: caller typedefs before the load-time passes.
+pub mod kirin_typesfirst;

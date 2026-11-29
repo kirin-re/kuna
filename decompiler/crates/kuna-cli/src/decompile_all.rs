@@ -79,6 +79,9 @@ pub(crate) struct Args {
     pub(crate) omit: Omit,
     /// (kirin) `--tokens` (`decompile --json`): add each record's token map.
     pub(crate) tokens: bool,
+    /// (kirin) `--types-first`: parse `typedef` directives before the load-time
+    /// passes, so debug info adopts them (`kuna_console::kirin_typesfirst`).
+    pub(crate) types_first: bool,
     /// (kuna `coverage`) `--coverage` (`decompile-all --json`, whole binary
     /// only): add the run-level `coverage` object.
     pub(crate) coverage: bool,
@@ -176,6 +179,7 @@ impl Args {
             no_vars: false,
             omit: Omit::default(),
             tokens: false,
+            types_first: false,
             coverage: false,
             max_fn_seconds: 0,
             max_fn_memory: Some(0),
@@ -1805,6 +1809,7 @@ fn load_program_with_rust_profiles(
 
     let spec_roots = spec_roots(args.sleighpath.as_deref());
     let target = args.target.as_deref().unwrap_or("");
+    kuna_console::kirin_typesfirst::stage(&args.assertions, args.types_first); // (kirin)
     let mut prog = if args.raw_image && matches!(defaults, DriverDefaults::RawView) {
         Bootstrap::new(&spec_roots).target(target).arm_isa(args.isa)
             .raw_view(&binary, args.base.expect("raw parser requires --base"))
@@ -3030,6 +3035,7 @@ pub(crate) fn parse_args_with_filters(
     let mut lists = ListReader::default();
     let mut no_vars = false;
     let mut tokens = false;
+    let mut types_first = false;
     let mut omit = Omit::default();
     let mut coverage = false;
     let mut max_fn_seconds: Option<u64> = None;
@@ -3083,6 +3089,7 @@ pub(crate) fn parse_args_with_filters(
             }
             "--no-vars" => no_vars = true,
             "--tokens" if matches!(cmd, "decompile-all" | "decompile") => tokens = true,
+            "--types-first" if matches!(cmd, "decompile-all" | "decompile") => types_first = true,
             "--omit" if matches!(cmd, "decompile-all" | "decompile") => omit.add(&take(argv, &mut i, "--omit")?)?,
             "--coverage" if cmd == "decompile-all" => coverage = true,
             "--functions" => {
@@ -3417,6 +3424,7 @@ pub(crate) fn parse_args_with_filters(
             no_vars,
             omit,
             tokens,
+            types_first,
             coverage,
             max_fn_seconds,
             max_fn_memory,
