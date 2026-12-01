@@ -32,8 +32,8 @@ pub fn console_line(addr: u64, format: &str, value: Option<u64>) -> String {
 
 /// The display-format code of a format word (`Symbol::setDisplayFormat`).
 pub fn format_code(word: &str) -> Option<uint4> {
-    if kirin_equate::names(word).is_some() {
-        return Some(0); // (kirin) an equate's names, no format
+    if kirin_equate::kirin_word(word) {
+        return Some(0); // (kirin) an equate's names or a literal's encoding
     }
     match word {
         "hex" => Some(1),
@@ -163,6 +163,7 @@ pub fn apply(
         .get_base(1, type_metatype::TYPE_UNKNOWN)
         .map_err(|e| e.explain().to_string())?;
     let chosen = selected(fd, at, value)?;
+    kirin_equate::check(fd, arch, &chosen, format)?; // (kirin)
     if format == "char" {
         let mut read = chosen.iter().filter_map(|&vn| fd.vbank().get(vn)).map(|v| (v.get_size(), v.get_offset()));
         if let Some((_, held)) = read.find(|&(size, held)| size > 4 && held != held as i32 as i64 as u64) {

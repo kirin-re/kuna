@@ -371,4 +371,29 @@ fn constants_name_their_reader_and_take_formats_and_equate_names() {
     // Names that are not identifiers are refused when parsed.
     let answer = decompile(&mut server, "mask", vec![format!("format {} equate:1st 0xfffffffb", at(&mask))]);
     assert!(answer["ok"] == false || answer["document"]["assertions"][0]["status"] != "applied", "{answer}");
+    // Rust and Go spell the complement their own way.
+    let in_language = |server: &mut Server, language: &str, assertion: String| {
+        let request = serde_json::json!({"op": "decompile", "id": 3, "address": address(&prog, "mask"),
+            "language": language, "assertions": [assertion]});
+        server.ask(request)
+    };
+    let complement = format!("format {} equate:~EXEC {}", at(&mask), mask["value"].as_str().unwrap());
+    let rust = in_language(&mut server, "rust-language", complement.clone());
+    assert!(rust["document"]["functions"][0]["code"].as_str().unwrap().contains("& !EXEC"), "{rust}");
+    let go = in_language(&mut server, "go-language", complement);
+    assert!(go["document"]["functions"][0]["code"].as_str().unwrap().contains("& ^EXEC"), "{go}");
+    // An ASCII character literal, where the language has a valid one: Rust's
+    // `b'd'` is a `u8`, so not for this 8-byte constant.
+    let char_of = |server: &mut Server, language: &str| {
+        let request = serde_json::json!({"op": "decompile", "id": 4, "address": address(&prog, "open_it"),
+            "language": language, "assertions": [format!("format {} char:ascii {}", at(&hundred), hundred["value"].as_str().unwrap())]});
+        let answer = server.ask(request);
+        let status = answer["document"]["assertions"][0]["status"].as_str().unwrap().to_owned();
+        (answer["document"]["functions"][0]["code"].as_str().unwrap().to_owned(), status)
+    };
+    for language in ["c-language", "go-language"] {
+        let (code, status) = char_of(&mut server, language);
+        assert!(status == "applied" && code.contains("fd,'d')"), "{language}: {code}");
+    }
+    assert_eq!(char_of(&mut server, "rust-language").1, "rejected");
 }

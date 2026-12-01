@@ -326,17 +326,31 @@ The format word may also be `equate:<names>`: no display format, and the
 equate Symbol is named `<names>`, one identifier, several joined by `|`, or
 those after `~` (`READ|WRITE`, `~EXEC`). Ghidra's `pushEquate` was not
 ported, so the printer now prints such a constant as those names: each a
-token in the constant's colour, with `|` and `~` as operators. The caller
-chooses the names for the value; the engine does not check them against a
-type.
+token in the constant's colour, with `|` and `~` as operators in the output
+language's spelling (Rust `!`, Go `^`, as upstream's enum printing maps
+them). The caller chooses the names for the value; the engine does not check
+them against a type.
+
+The word may also be `char:ascii`: the constant prints as an ASCII
+character literal that is valid source in the output language, C's `'A'`
+and Go's `'A'` at any width, Rust's `b'A'` only for a one-byte constant
+(it is a `u8`). The value must be printable ASCII or NUL, tab, line feed or
+carriage return, and the directive is rejected otherwise. Upstream's `char`
+prints `L'A'` for anything wider than a byte, and `b'A'` in Rust at any
+width, neither of which is always valid.
+
+Go prints a constant it converts to another integer type itself
+(`kuna_langgo`), as plain text, so neither upstream's formats nor equates
+reached it; it now goes through the same path.
 
 | File | Hook |
 |---|---|
 | `kuna-console/src/kirin_equate.rs` (new, a child of `kuna_constformat`) | `equate:` words, naming the Symbol, the `constant` token key |
-| `kuna-console/src/kuna_constformat.rs` | `#[path] pub mod kirin_equate;`; `format_code` takes `equate:` words as format 0; `apply` names the Symbol; `holds` checks the name |
+| `kuna-console/src/kuna_constformat.rs` | `#[path] pub mod kirin_equate;`; `format_code` takes `equate:` and `char:ascii` words as format 0; `apply` checks a literal exists, then names the Symbol; `holds` checks the name |
 | `kuna-console/src/inspect.rs` | `FuncDetail::kirin_constants`, filled by `kirin_equate::tokens` in `resolve` |
 | `kuna-console/src/kirin_split.rs` | constant Varnodes are not split candidates |
-| `kuna-decomp/src/p9_emit/kirin_equate.rs` (new, a child of `printc`) | printing an equate's names; `kirin_push_constant` |
+| `kuna-decomp/src/p9_emit/kirin_equate.rs` (new, a child of `printc`) | printing an equate's names or character literal; `kirin_push_constant`; `kirin_push_converted` |
+| `kuna-decomp/src/p9_emit/kuna_langgo.rs` | a converted constant goes through `kirin_push_converted` |
 | `kuna-decomp/src/p9_emit/printc.rs` | `#[path] pub mod kirin_equate;`; the integer path prints an equate's names, else pushes the constant with its Varnode; `emit_atom` tags such an atom as a variable when emitting markup |
 | `kuna-decomp/src/p9_emit/kuna_srcmap.rs` | `CodeToken::varref` and `opref` are kept for value tokens too |
 | `kuna-cli/src/kirin_tokens.rs` | the `constant` key |
