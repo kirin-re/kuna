@@ -46,9 +46,9 @@ pub struct CodeToken {
     /// prints (`varref`), so a value can be named apart from its variable and
     /// a constant found by the op that reads it.
     pub varref: Option<u64>,
-    /// (kirin) The time of the PcodeOp a field or value token prints
-    /// (`opref`), so a union field can be forced at it and a constant's
-    /// reading instruction found.
+    /// (kirin) The time of the PcodeOp a token prints (`opref`), so a union
+    /// field can be forced at it, a constant's reading instruction found and
+    /// a call's tokens linked to its call.
     pub opref: Option<u64>,
 }
 
@@ -208,7 +208,7 @@ pub fn resolve(
                 type_text,
                 field_ident: t.field_ident.map(i64::from),
                 varref: t.varref.filter(|_| matches!(t.kind, TokenKind::Variable | TokenKind::Value)).map(|r| r as u64), // (kirin)
-                opref: t.opref.filter(|_| matches!(t.kind, TokenKind::Field | TokenKind::Value)).map(|r| r as u64), // (kirin)
+                opref: t.opref.map(|r| r as u64), // (kirin)
             })
         })
         .collect()

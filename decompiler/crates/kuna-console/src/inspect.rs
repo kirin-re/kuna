@@ -35,6 +35,8 @@ pub struct FuncDetail {
     pub kirin_facets: Vec<Option<crate::kirin_unionfacet::FacetAt>>,
     /// (kirin) Per token, the constant it prints (`kirin_equate`).
     pub kirin_constants: Vec<Option<crate::kuna_constformat::kirin_equate::Constant>>,
+    /// (kirin) Per token, the call it is part of (`kirin_callsite`).
+    pub kirin_calls: Vec<Option<crate::kirin_callsite::CallAt>>,
 }
 
 /// A global data symbol the code names: its name, address, size and type.
@@ -70,7 +72,8 @@ impl FuncDetail {
         let kirin_splits = crate::kirin_split::tokens(prog, fd, &tokens); // (kirin)
         let kirin_facets = crate::kirin_unionfacet::tokens(prog, fd, &tokens); // (kirin)
         let kirin_constants = crate::kuna_constformat::kirin_equate::tokens(prog, fd, &tokens); // (kirin)
-        FuncDetail { tokens, tokens_error: None, globals, token_globals, kirin_splits, kirin_facets, kirin_constants }
+        let kirin_calls = crate::kirin_callsite::tokens(prog, fd, &tokens); // (kirin)
+        FuncDetail { tokens, tokens_error: None, globals, token_globals, kirin_splits, kirin_facets, kirin_constants, kirin_calls }
     }
 }
 

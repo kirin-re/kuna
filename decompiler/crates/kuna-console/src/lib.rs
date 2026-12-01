@@ -69,3 +69,4 @@ mod kuna_stringoverlaps;
 pub mod kirin_typesfirst;
 pub mod kirin_split; // (kirin)
 pub mod kirin_unionfacet; // (kirin)
+pub mod kirin_callsite; // (kirin)

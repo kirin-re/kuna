@@ -111,6 +111,9 @@ pub(crate) fn tokens(
     tokens
         .iter()
         .map(|t| {
+            if t.kind != kuna_decomp::prettyprint::TokenKind::Value {
+                return None;
+            }
             let op = fd.obank().get(*ops.get(&t.opref?)?)?;
             let varref = t.varref?;
             let vn = (0..op.num_input())

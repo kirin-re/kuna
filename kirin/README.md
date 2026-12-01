@@ -72,6 +72,9 @@ Each token has `line` (1-based), `col` and `len` (UTF-16 units), `kind`
   number, or an equate's names), the instruction that reads it (`address`),
   its `value` (hexadecimal text) and `size`, which a `format` directive names
   it by (see 7).
+- `call` (PATCHLEVEL 11): on every token of a call expression, the call
+  instruction (`address`) and the C `prototype` the call is decompiled
+  against, which upstream's `callproto` directive overrides (see 8).
 
 Error records have no token keys. The map is captured in-process; `--jobs`
 workers do not carry it.
@@ -357,6 +360,37 @@ reached it; it now goes through the same path.
 
 Fixture: `tests/fixtures/kirin-equate`. Test: `kuna-cli/tests/kirin_serve_cli.rs`
 (`constants_name_their_reader_and_take_formats_and_equate_names`).
+
+### 8. Call sites: their instruction and prototype (`call`, PATCHLEVEL 11)
+
+Ghidra's "Override Signature", Binary Ninja's "Override Call Type". Upstream
+already overrides one call's prototype with `callproto <callsite>
+<declaration>`; a caller needs to know which tokens belong to a call and what
+the call reads as now. `--tokens` gives each token of a call expression (the
+callee's name, `*fp`, the arguments, the commas) a `call`: the instruction's
+address and the prototype as C, through the printer's C type speller. A
+locked prototype (the callee's, or an override) is printed as it is; an
+unlocked one says less than the call, so the call's own arguments and result
+are printed instead (`unsigned int logf_(unsigned long, int, int)`). An
+indirect call is named `call`.
+
+The source map now keeps every token's op (`opref`), not only field and
+value tokens', so the union facet and constant collectors check the token's
+kind.
+
+| File | Hook |
+|---|---|
+| `kuna-decomp/src/p9_emit/kirin_callsite.rs` (new, a child of `printc`) | a call's prototype as C |
+| `kuna-decomp/src/p9_emit/printc.rs` | `#[path] pub mod kirin_callsite;` |
+| `kuna-decomp/src/p9_emit/kuna_srcmap.rs` | `CodeToken::opref` is kept for every token |
+| `kuna-console/src/kirin_callsite.rs` (new) | the calls of a function's tokens |
+| `kuna-console/src/lib.rs` | `pub mod kirin_callsite;` |
+| `kuna-console/src/inspect.rs` | `FuncDetail::kirin_calls`, filled in `resolve` |
+| `kuna-console/src/kirin_unionfacet.rs`, `kirin_equate.rs` | only field and value tokens |
+| `kuna-cli/src/kirin_tokens.rs` | the `call` key |
+
+Fixture: `tests/fixtures/kirin-callsite`. Test: `kuna-cli/tests/kirin_serve_cli.rs`
+(`calls_name_their_instruction_and_prototype_which_callproto_overrides`).
 
 ## Known failures unrelated to the fork
 

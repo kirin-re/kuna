@@ -397,3 +397,36 @@ fn constants_name_their_reader_and_take_formats_and_equate_names() {
     }
     assert_eq!(char_of(&mut server, "rust-language").1, "rejected");
 }
+
+#[test]
+fn calls_name_their_instruction_and_prototype_which_callproto_overrides() {
+    let prog = repo_fixture("kirin-callsite/callsite.so");
+    let mut server = Server::start(&prog);
+    server.ask(serde_json::json!({"op": "load", "id": 1}));
+    let decompile = |server: &mut Server, name: &str, assertions: Vec<String>| {
+        let answer = server.ask(serde_json::json!({"op": "decompile", "id": 2,
+            "address": address(&prog, name), "assertions": assertions}));
+        answer["document"]["functions"][0].clone()
+    };
+    // Every token of a call expression names the call.
+    let calls = |function: &serde_json::Value| -> Vec<(String, serde_json::Value)> {
+        let tokens = function["tokens"].as_array().unwrap();
+        tokens.iter().filter_map(|t| Some((t["text"].as_str()?.to_owned(), t.get("call")?.clone()))).collect()
+    };
+    let report = decompile(&mut server, "report", Vec::new());
+    let found = calls(&report);
+    let call = found.iter().find(|(text, _)| text == "logf_").map(|(_, call)| call.clone()).unwrap();
+    assert!(found.iter().any(|(text, c)| text == "a" && *c == call), "{report}");
+    // An unlocked prototype reads as the call's own arguments.
+    assert_eq!(call["prototype"], "unsigned int logf_(unsigned long, int, int)", "{call}");
+    let at = format!("0x{:x}", call["address"].as_u64().unwrap());
+    let report = decompile(&mut server, "report", vec![format!("callproto {at} int logf_(char *fmt, ...)")]);
+    let code = report["code"].as_str().unwrap();
+    assert!(code.contains("logf_(\"x\",a,b)"), "{code}");
+    let found = calls(&report);
+    assert_eq!(found[0].1["prototype"], "int logf_(char *fmt, ...)", "{report}");
+    // An indirect call has no callee name.
+    let dispatch = decompile(&mut server, "dispatch", Vec::new());
+    let found = calls(&dispatch);
+    assert_eq!(found[0].1["prototype"], "long call(void *)", "{dispatch}");
+}

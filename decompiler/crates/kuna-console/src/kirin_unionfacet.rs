@@ -160,6 +160,9 @@ pub(crate) fn tokens(
     tokens
         .iter()
         .map(|t| {
+            if t.kind != kuna_decomp::prettyprint::TokenKind::Field {
+                return None;
+            }
             let (time, union) = (t.opref?, t.type_text.clone()?);
             if let Some(facet) = found.get(&(time, union.clone())) {
                 return facet.clone();

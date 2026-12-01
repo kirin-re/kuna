@@ -71,6 +71,15 @@ pub(crate) fn fields(f: &FuncResult) -> Vec<(String, Json)> {
                 ]),
             );
         }
+        if let Some(call) = detail.kirin_calls.get(i).cloned().flatten() {
+            put(
+                "call",
+                Json::Object(vec![
+                    ("address".into(), number(call.address)),
+                    ("prototype".into(), Json::Str(call.prototype)),
+                ]),
+            );
+        }
         if let Some(facet) = detail.kirin_facets.get(i).cloned().flatten() {
             put(
                 "facet",
