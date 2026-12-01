@@ -193,6 +193,7 @@ fn identify_matches_signatures_at_the_callers_starts() {
     );
     let statuses: Vec<_> = answer["signatures"].as_array().unwrap().iter().map(|s| s["status"].clone()).collect();
     assert_eq!(statuses, ["loaded", "unreadable"]);
+    assert!(answer["names"].as_array().unwrap().iter().all(|n| n["file"] == serde_json::json!(sig)), "{answer}");
     // A name the caller already gives a function is not handed out again.
     let mut known = starts.clone();
     known[0] = serde_json::json!({ "address": 0x401000u64, "name": "scale_a" });
@@ -209,9 +210,40 @@ fn identify_matches_signatures_at_the_callers_starts() {
         "op": "identify", "id": 2, "functions": [{ "address": 0x4017c0u64 }, { "address": 0x401000u64 }], "fid": [db],
     }));
     assert!(identified(&answer).contains(&(0x4017c0, "kuna_crc32".into(), "fid".into())), "{answer}");
+    // Each name says which file matched it.
+    let crc = answer["names"].as_array().unwrap().iter().find(|n| n["name"] == "kuna_crc32").unwrap();
+    assert_eq!(crc["file"], serde_json::json!(db), "{answer}");
     assert_eq!(answer["fid_databases"][0]["status"], "loaded");
     let answer = server.ask(serde_json::json!({
         "op": "identify", "id": 3, "functions": [{ "address": 0x401000u64 }], "fid": [db],
     }));
     assert!(identified(&answer).iter().all(|(a, ..)| *a != 0x4017c0), "{answer}");
+}
+
+/// (kirin) `signature-records` and `write-signatures` turn named functions
+/// into a `.sig` and a `.fid` that name the same functions back.
+#[test]
+fn exported_signatures_name_their_functions_back() {
+    let prog = repo_fixture("fid/prog");
+    let dir = tempfile::tempdir().unwrap();
+    let (sig, fid) = (dir.path().join("mine.sig"), dir.path().join("mine.fid"));
+    let mut server = Server::start(&prog);
+    assert_eq!(server.ask(serde_json::json!({ "op": "load", "id": 1 }))["ok"], true);
+    let records = server.ask(serde_json::json!({
+        "op": "signature-records", "id": 2, "functions": [{ "address": 0x4017c0u64, "name": "my_crc" }],
+    }));
+    assert_eq!(records["ok"], true, "{records}");
+    let record = &records["records"][0];
+    assert!(record["fid"].is_object() && record["pattern"].is_string(), "{records}");
+    let written = server.ask(serde_json::json!({
+        "op": "write-signatures", "id": 3, "records": records["records"], "flirt": sig, "fid": fid, "library": "mine",
+    }));
+    assert_eq!(written["ok"], true, "{written}");
+    assert_eq!((written["fid_records"].as_u64(), written["flirt_modules"].as_u64()), (Some(1), Some(1)), "{written}");
+    let starts = serde_json::json!([{ "address": 0x4017c0u64 }, { "address": 0x401000u64 }]);
+    let answer = server.ask(serde_json::json!({ "op": "identify", "id": 4, "functions": starts, "flirt": [sig] }));
+    assert_eq!(identified(&answer), [(0x4017c0, "my_crc".into(), "flirt".into())]);
+    assert_eq!(answer["names"][0]["library"], "mine", "{answer}");
+    let answer = server.ask(serde_json::json!({ "op": "identify", "id": 5, "functions": starts, "fid": [fid] }));
+    assert_eq!(identified(&answer), [(0x4017c0, "my_crc".into(), "fid".into())]);
 }

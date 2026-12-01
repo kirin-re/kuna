@@ -15,6 +15,7 @@
 //! instead of the straight line ([`flow`]).
 
 mod flow;
+mod kirin_pastbad; // (kirin) --past-undecodable
 
 use super::*;
 use kuna_console::engine::{ArmIsa, RawPcodeOp, RawPcodeVarnode};
@@ -33,6 +34,7 @@ pub fn run(argv: &[String]) -> i32 {
         usage();
         return 0;
     }
+    let argv = &kirin_pastbad::take(argv); // (kirin) --past-undecodable
     let args = match parse_args_for(argv, "raw-pcode") {
         Ok(args) if args.view.is_some() => {
             eprintln!("error: --as does not apply to raw-pcode");
@@ -312,6 +314,11 @@ fn render(args: &DisArgs) -> Result<Output, String> {
                 let lifted = match lift(prog, &region, addr, stop) {
                     Ok(lifted) => lifted,
                     Err(message) => {
+                        // (kirin) --past-undecodable
+                        if let Some(next) = kirin_pastbad::skip(addr, region.address(addr), region.word_size, &message, &mut text) {
+                            addr = next;
+                            continue;
+                        }
                         failure = Some(message);
                         break;
                     }
@@ -352,6 +359,7 @@ fn render(args: &DisArgs) -> Result<Output, String> {
                 let mut doc = envelope(args, &region, addr, listed, truncated, &doc_notes, "pcode");
                 doc.push(("stop_reason".into(), Json::Str(stop_reason.into())));
                 doc.push(("error".into(), error));
+                doc.extend(kirin_pastbad::json()); // (kirin) --past-undecodable
                 object_with_rows(doc, "instructions", &rows) + "\n"
             } else {
                 let plural = if listed == 1 {

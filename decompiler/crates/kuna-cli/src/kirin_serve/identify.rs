@@ -13,7 +13,7 @@
 //! start as the engine's clip at its own. FLIRT's names are demangled as the
 //! engine demangles a program's own symbols (`demangle::demangle_name`).
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use kuna_analysis::fid::db::FidDatabase;
@@ -55,7 +55,8 @@ pub(super) fn identify(prog: &ConsoleProgram, binary: &str, query: Query<'_>) ->
     let mut starts: Vec<u64> = query.functions.iter().map(|f| f.address).collect();
     starts.sort_unstable();
     starts.dedup();
-    let known: HashMap<u64, String> =
+    #[expect(clippy::disallowed_types, reason = "flirt::match_all takes the known names as a HashMap")]
+    let known: std::collections::HashMap<u64, String> =
         query.functions.iter().filter_map(|f| Some((f.address, f.name.clone()?))).collect();
 
     // The request runs in its own forked process, so its environment is its own.
@@ -86,6 +87,7 @@ pub(super) fn identify(prog: &ConsoleProgram, binary: &str, query: Query<'_>) ->
             _ => None,
         };
         let mut sigs = Vec::new();
+        let mut sig_paths = Vec::new();
         for path in query.flirt {
             let status = match std::fs::read(path) {
                 Err(e) => json!({ "status": "unreadable", "reason": e.to_string() }),
@@ -95,6 +97,7 @@ pub(super) fn identify(prog: &ConsoleProgram, binary: &str, query: Query<'_>) ->
                 Ok(data) => match flirt_sig::Signature::parse(&data) {
                     Ok(sig) => {
                         sigs.push(sig);
+                        sig_paths.push(path);
                         json!({ "status": "loaded" })
                     }
                     Err(e) => json!({ "status": "invalid", "reason": e.to_string() }),
@@ -112,11 +115,29 @@ pub(super) fn identify(prog: &ConsoleProgram, binary: &str, query: Query<'_>) ->
         let matchers: Vec<_> = sigs.iter().map(|s| flirt_sig::Matcher::new(s, endian)).collect();
         let image = kuna_analysis::flirt::Image::new(&file);
         let found = kuna_analysis::flirt::match_all(&matchers, &image, &listing, &starts, known.clone(), true);
+        // The matcher answers names only; the file is the first loaded one
+        // that declares the name.
+        let mut declared: BTreeMap<&[u8], usize> = BTreeMap::new();
+        for (index, sig) in sigs.iter().enumerate() {
+            for module in &sig.modules {
+                for public in &module.publics {
+                    declared.entry(public.name.as_slice()).or_insert(index);
+                }
+            }
+        }
         for (address, name) in found {
+            let mut entry = json!({ "address": address, "by": "flirt" });
+            if let Some(&index) = declared.get(name.as_bytes()) {
+                entry["file"] = json!(sig_paths[index]);
+                let library = sigs[index].header.library_name.trim();
+                if !library.is_empty() {
+                    entry["library"] = json!(library);
+                }
+            }
             // FLIRT keeps the library's mangled symbol; the program's own
             // symbols are named by the demangler the engine names them with.
-            let name = kuna_analysis::demangle::demangle_name(&name).unwrap_or(name);
-            names.push(json!({ "address": address, "name": name, "by": "flirt" }));
+            entry["name"] = json!(kuna_analysis::demangle::demangle_name(&name).unwrap_or(name));
+            names.push(entry);
         }
     }
 
@@ -127,6 +148,7 @@ pub(super) fn identify(prog: &ConsoleProgram, binary: &str, query: Query<'_>) ->
             .iter()
             .filter_map(|path| {
                 let (report, db) = kuna_analysis::fid::kuna_fidapply::open(path, arch);
+                let db = db.map(|db| (path, db));
                 databases.push(json!({
                     "path": report.path,
                     "status": report.status.as_str(),
@@ -149,11 +171,11 @@ pub(super) fn identify(prog: &ConsoleProgram, binary: &str, query: Query<'_>) ->
                     };
                     // As the pass: a name only when the bucket holds one name.
                     // Each database answers on its own; the caller arbitrates.
-                    for db in &loaded {
+                    for (path, db) in &loaded {
                         let records = db.find_by_full_hash(quad.full_hash);
                         let Some(first) = records.first() else { continue };
                         if records.iter().all(|r| r.name == first.name) {
-                            found.push(json!({ "address": entry, "name": first.name, "by": "fid" }));
+                            found.push(json!({ "address": entry, "name": first.name, "by": "fid", "file": path }));
                         }
                     }
                 }

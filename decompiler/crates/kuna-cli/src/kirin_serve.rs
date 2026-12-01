@@ -23,6 +23,7 @@
 //! stdout. Each answer line starts with [`MARK`], so other output on stdout is
 //! never mistaken for one, and carries its request's `id`.
 
+mod export;
 mod identify;
 mod layouts;
 
@@ -73,6 +74,24 @@ enum Request {
         fid: Vec<std::path::PathBuf>,
         #[serde(default)]
         lanes: Option<usize>,
+    },
+    /// Fingerprints and patterns of named functions ([`export`]).
+    SignatureRecords {
+        id: u64,
+        functions: Vec<export::Named>,
+        #[serde(default)]
+        lanes: Option<usize>,
+    },
+    /// Signature files from `signature-records` answers ([`export`]).
+    WriteSignatures {
+        id: u64,
+        records: Vec<export::Record>,
+        #[serde(default)]
+        flirt: Option<std::path::PathBuf>,
+        #[serde(default)]
+        fid: Option<std::path::PathBuf>,
+        #[serde(default)]
+        library: String,
     },
     Cancel {
         id: u64,
@@ -275,6 +294,15 @@ fn serve(args: Args) -> i32 {
                 let query = identify::Query { functions: &functions, flirt: &flirt, fid: &fid, lanes };
                 identify::identify(&session.prog, &session.args.binary, query)
             })),
+            Request::SignatureRecords { id, functions, lanes } => (id, guarded(|| {
+                let session = session.as_ref().ok_or("load the program first")?;
+                export::records(&session.prog, &session.args.binary, &functions, lanes)
+            })),
+            Request::WriteSignatures { id, records, flirt, fid, library } => (id, guarded(|| {
+                let session = session.as_ref().ok_or("load the program first")?;
+                let request = export::Write { records: &records, flirt: flirt.as_ref(), fid: fid.as_ref(), library: &library };
+                export::write(&session.prog, &session.args.binary, request)
+            })),
             Request::Cancel { id } => (id, (failure("requests run one at a time here"), false)),
         };
         emit(&line(id, &fields));
@@ -293,7 +321,7 @@ fn serve(args: Args) -> i32 {
 #[cfg(unix)]
 mod unix {
     use super::*;
-    use std::collections::HashMap;
+    use std::collections::BTreeMap;
 
     /// A request running in a child.
     struct Child {
@@ -381,7 +409,7 @@ mod unix {
         let mut pending = Some(args);
         let mut session: Option<Session> = None;
         let mut input = Vec::new();
-        let mut children: HashMap<libc::pid_t, Child> = HashMap::new();
+        let mut children: BTreeMap<libc::pid_t, Child> = BTreeMap::new();
         let mut closed = false;
         loop {
             // Whole lines first.
@@ -438,6 +466,45 @@ mod unix {
                             guarded(|| {
                                 let query = identify::Query { functions: &functions, flirt: &flirt, fid: &fid, lanes };
                                 identify::identify(&loaded.prog, &loaded.args.binary, query)
+                            })
+                            .0
+                        });
+                        match started {
+                            Ok((pid, child)) => {
+                                children.insert(pid, child);
+                            }
+                            Err(error) => emit(&line(id, &failure(&error))),
+                        }
+                    }
+                    Request::SignatureRecords { id, functions, lanes } => {
+                        let Some(loaded) = session.as_ref() else {
+                            emit(&line(id, &failure("load the program first")));
+                            continue;
+                        };
+                        let started = spawn(id, loaded.memory, || {
+                            guarded(|| export::records(&loaded.prog, &loaded.args.binary, &functions, lanes)).0
+                        });
+                        match started {
+                            Ok((pid, child)) => {
+                                children.insert(pid, child);
+                            }
+                            Err(error) => emit(&line(id, &failure(&error))),
+                        }
+                    }
+                    Request::WriteSignatures { id, records, flirt, fid, library } => {
+                        let Some(loaded) = session.as_ref() else {
+                            emit(&line(id, &failure("load the program first")));
+                            continue;
+                        };
+                        let started = spawn(id, loaded.memory, || {
+                            guarded(|| {
+                                let request = export::Write {
+                                    records: &records,
+                                    flirt: flirt.as_ref(),
+                                    fid: fid.as_ref(),
+                                    library: &library,
+                                };
+                                export::write(&loaded.prog, &loaded.args.binary, request)
                             })
                             .0
                         });

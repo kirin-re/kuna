@@ -1008,3 +1008,5 @@ mod kirin_tokens_cli;
 mod kirin_typesfirst_cli;
 #[path = "kirin_serve_cli.rs"]
 mod kirin_serve_cli;
+#[path = "kirin_pastbad_cli.rs"]
+mod kirin_pastbad_cli;

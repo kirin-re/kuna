@@ -142,7 +142,10 @@ requests on stdin and stdout, one JSON object per line. Answer lines start with
   own matchers over it: `flirt::match_all` with reference sites over the
   `.sig` files in `flirt`, and `fid::fingerprint_function` looked up in each
   `.fid` database in `fid`, taking a name when its bucket holds one. The
-  answer lists `names` (`address`, `name`, `by`: `flirt` or `fid`; FLIRT's
+  answer lists `names` (`address`, `name`, `by`: `flirt` or `fid`, `file`:
+  the signature file or database that matched, and for FLIRT `library`, the
+  `.sig` header's library name when it has one; the matcher answers names
+  only, so a FLIRT name's file is the first loaded one declaring it; FLIRT's
   mangled names are demangled by `demangle::demangle_name`, as the engine
   names a program's own symbols; each
   database answers on its own, so the caller arbitrates) and what became of
@@ -150,6 +153,24 @@ requests on stdin and stdout, one JSON object per line. Answer lines start with
   lanes (`KUNA_DECODE_JOBS`, in the request's own process). No matcher is
   changed and no `--option` is needed, so raw images, objects and functions
   the caller found later are matched the same way.
+- `signature-records {functions, lanes}` (PATCHLEVEL 6) is `identify`'s
+  reverse: for each `{address, name}` it answers `records` with the
+  function-ID quad (`fid::fingerprint_function` over the same Listing, so a
+  database built from it names the same functions back) and a FLIRT pattern
+  (hex, `..` for a variable byte) over the contiguous code from the start. A
+  linked image has no relocations, so the pattern leaves variable the
+  operand bytes that encode an address, as IDA's idb2pat does: a branch or
+  call target outside the function, and scalars landing in mapped memory
+  outside it, directly or relative to the instruction's end. A function too
+  short to hash has no quad; one with fewer than `MIN_FIXED` fixed leading
+  bytes has no pattern.
+- `write-signatures {records, flirt?, fid?, library}` writes those records
+  (from any number of `signature-records` answers: 32-bit ARM asks one server
+  per instruction set) to a `.fid` (`FidDb::serialize`, the program's
+  language and compiler spec) and a `.sig` (`kuna_flirtsig::build_sig`, the
+  program's architecture and format, `library` in its header). The answer
+  counts `fid_records` and `flirt_modules` and lists `collisions`, the names
+  the `.sig` could not tell apart and left out.
 - `cancel {id}` kills that request.
 
 A decompile leaves state behind (a callee's prototype, interned types), so on
@@ -160,12 +181,36 @@ only that request. Elsewhere requests run one at a time in the server itself.
 
 | File | Hook |
 |---|---|
-| `kuna-cli/src/kirin_serve.rs`, `kirin_serve/layouts.rs`, `kirin_serve/identify.rs` (new) | the server, the layout installer and the signature request |
+| `kuna-cli/src/kirin_serve.rs`, `kirin_serve/layouts.rs`, `kirin_serve/identify.rs`, `kirin_serve/export.rs` (new) | the server, the layout installer and the signature requests |
 | `kuna-cli/src/main.rs` | `mod kirin_serve;` and the `("serve", kirin_serve::run)` row in `COMMANDS` |
 | `kuna-cli/Cargo.toml` | `libc` for Unix (fork, poll, rlimit); `flirt-sig` (already a `kuna-analysis` dependency) for `identify` |
 | `kuna-console/src/kirin_typesfirst.rs` | `stage_installer`, run by `apply` after the staged declarations (no new hook in upstream files) |
 
 Test: `kuna-cli/tests/kirin_serve_cli.rs`.
+
+### 4. Lifting past undecodable bytes (`raw-pcode --past-undecodable`, PATCHLEVEL 7)
+
+`kuna raw-pcode BIN START-END --past-undecodable` does not stop at the first
+code unit that does not lift: it records it and goes on at the next unit, to
+the end of the window. The JSON document gains `skipped` (`address`,
+`address_hex`, `message` per unit, in order); the text listing gains a
+`# skipped` line at each. Rows are still exactly what the engine lifts at
+their own addresses (a row after a skip may be misaligned, as any walk from
+there would be), and a lift that would cross the window still ends the
+walk. `--follow` ignores the flag.
+
+Kirin follows control flow over linear windows. MSVC places a function's jump
+tables in `.text` after its code, so a plain walk stops before every later
+function in the window, and each cost Kirin an engine run (load and all) of
+its own. With the flag one run holds them, and Kirin answers flow resuming
+past a stop from it (`Window::serve` in Kirin's `decode.rs`).
+
+| File | Hook |
+|---|---|
+| `kuna-cli/src/disassemble/raw_pcode/kirin_pastbad.rs` (new) | flag, skip, JSON member |
+| `kuna-cli/src/disassemble/raw_pcode.rs` | `mod kirin_pastbad;`; `kirin_pastbad::take(argv)` before `parse_args_for` in `run`; `kirin_pastbad::skip` in `render`'s `Err` arm before `failure = Some(..)`; `doc.extend(kirin_pastbad::json())` after the `error` member |
+
+Test: `kuna-cli/tests/kirin_pastbad_cli.rs`.
 
 ## Known failures unrelated to the fork
 
