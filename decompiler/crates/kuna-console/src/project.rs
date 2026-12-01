@@ -741,6 +741,7 @@ pub fn decompile_pulled(
         let mut flow_ovr = flow_ovr;
         flow_ovr.extend(seed.flow_overrides.iter().cloned());
         let replay = crate::assertions::has_symbol_scoped(prog, &name, single_target);
+        let kirin_splits = crate::kirin_split::seeds(prog); // (kirin)
         prog.arch_mut().kuna_record_names = replay;
         let step = crate::decompile_step::decompile_one(
             prog.arch_mut(),
@@ -751,7 +752,7 @@ pub fn decompile_pulled(
                 purpose: kuna_decomp::decompile_drive::DrivePurpose::Batch,
                 mapped_symbols: &mapped,
                 usepoint_symbols: &[],
-                dynamic_symbols: &[],
+                dynamic_symbols: &kirin_splits, // (kirin)
                 object_assertions: &[],
                 pending_proto: seed.pending_proto.as_ref(),
                 flow_overrides: &flow_ovr,
@@ -806,6 +807,7 @@ pub fn decompile_pulled(
         };
         match result {
             Ok(mut fd) => {
+                crate::kirin_split::record(prog, &mut fd); // (kirin)
                 // (kuna `--assert`) The flow overrides the follower REFUSED are only
                 // known now: `function_seed` recorded `applied` when it seeded them.
                 crate::assertions::record_rejected_flow_overrides(
@@ -951,7 +953,7 @@ pub fn decompile_pulled(
                     let var_refs = provenance.apply_to_variables_with_refs(prog.arch(), &fd, &mut variables);
                     let detail = want_tokens.then(|| {
                         Box::new(crate::inspect::FuncDetail::resolve(
-                            prog, &fd, &var_refs, &raw_tokens, &untrimmed, &code, &variables,
+                            prog, &mut fd, &var_refs, &raw_tokens, &untrimmed, &code, &variables,
                         ))
                     });
                     for variable in &mut variables {

@@ -51,6 +51,16 @@ pub(crate) fn fields(f: &FuncResult) -> Vec<(String, Json)> {
         if let Some(global) = detail.token_globals.get(i).copied().flatten().and_then(|g| detail.globals.get(g)) {
             put("global", number(global.address));
         }
+        if let Some(split) = detail.kirin_splits.get(i).copied().flatten() {
+            put(
+                "split",
+                Json::Object(vec![
+                    ("address".into(), number(split.address)),
+                    ("hash".into(), Json::Str(format!("0x{:x}", split.hash))),
+                    ("size".into(), number(split.size)),
+                ]),
+            );
+        }
         Json::Object(o)
     });
     vec![

@@ -63,6 +63,10 @@ enum Request {
         assertions: Vec<String>,
         /// A print language (`rust-language`); none keeps the program's.
         language: Option<String>,
+        /// Values split out of their variables (`kuna_console::kirin_split`),
+        /// as `--tokens` reports them.
+        #[serde(default)]
+        splits: Vec<SplitAt>,
     },
     /// Library function names at the caller's function starts ([`identify`]).
     Identify {
@@ -212,6 +216,7 @@ fn decompile(
     program: &[String],
     assertions: &[String],
     language: Option<&str>,
+    splits: &[SplitAt],
 ) -> Result<Fields, String> {
     let program = parse_directives(program)?;
     let local = parse_directives(assertions)?;
@@ -239,7 +244,10 @@ fn decompile(
         return Err(format!("no function at 0x{address:x}"));
     }
     let interior = crate::interior::selections(prog, args, &targets);
+    kuna_console::kirin_split::stage(splits.iter().map(SplitAt::split).collect::<Result<_, _>>()?);
     let funcs = decompile_all::decompile_entries(prog, args, targets, false, true);
+    let split_outcomes = kuna_console::kirin_split::outcomes();
+    kuna_console::kirin_split::stage(Vec::new());
     outcomes.extend(prog.assertion_outcomes());
     let error = funcs.iter().find_map(|f| f.error.clone());
     let document = decompile_all::render_result_json(
@@ -252,7 +260,28 @@ fn decompile(
         declared,
         args.omit,
     );
-    Ok(vec![("ok", "true".into()), ("document", compact(&document)?)])
+    let mut fields = vec![("ok", "true".into()), ("document", compact(&document)?)];
+    if !splits.is_empty() {
+        fields.push(("splits", serde_json::to_string(&split_outcomes).unwrap()));
+    }
+    Ok(fields)
+}
+
+/// A split as a request states it; the hash is hexadecimal text, since JSON
+/// numbers lose precision past 2^53.
+#[derive(Deserialize)]
+struct SplitAt {
+    address: u64,
+    hash: String,
+    size: i32,
+}
+
+impl SplitAt {
+    fn split(&self) -> Result<kuna_console::kirin_split::Split, String> {
+        let digits = self.hash.strip_prefix("0x").unwrap_or(&self.hash);
+        let hash = u64::from_str_radix(digits, 16).map_err(|_| format!("bad split hash {}", self.hash))?;
+        Ok(kuna_console::kirin_split::Split { address: self.address, hash, size: self.size })
+    }
 }
 
 /// The document on one line.
@@ -285,9 +314,9 @@ fn serve(args: Args) -> i32 {
                 session = Some(loaded);
                 Ok(fields)
             })),
-            Request::Decompile { id, address, program, assertions, language } => (id, guarded(|| {
+            Request::Decompile { id, address, program, assertions, language, splits } => (id, guarded(|| {
                 let session = session.as_mut().ok_or("load the program first")?;
-                decompile(session, address, &program, &assertions, language.as_deref())
+                decompile(session, address, &program, &assertions, language.as_deref(), &splits)
             })),
             Request::Identify { id, functions, flirt, fid, lanes } => (id, guarded(|| {
                 let session = session.as_ref().ok_or("load the program first")?;
@@ -438,7 +467,7 @@ mod unix {
                             return 101;
                         }
                     }
-                    Request::Decompile { id, address, program, assertions, language } => {
+                    Request::Decompile { id, address, program, assertions, language, splits } => {
                         let Some(loaded) = session.as_mut() else {
                             emit(&line(id, &failure("load the program first")));
                             continue;
@@ -446,7 +475,7 @@ mod unix {
                         let memory = loaded.memory;
                         let started = spawn(id, memory, || {
                             guarded(|| {
-                                decompile(loaded, address, &program, &assertions, language.as_deref())
+                                decompile(loaded, address, &program, &assertions, language.as_deref(), &splits)
                             })
                             .0
                         });

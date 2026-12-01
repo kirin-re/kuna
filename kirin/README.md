@@ -5,7 +5,7 @@ that Kirin needs. It is a private fork, `tropicaaal/kuna-kirin`. Remotes:
 `upstream` is Noelo-Lab, and pushing to it is disabled in this clone; `origin`
 is the private fork.
 
-Every change is opt-in behind a flag or option, so default output stays
+Every change is opt-in behind a flag, option or request field, so default output stays
 byte-identical to upstream's. Upstream's parity gates hold the fork to that.
 
 ## Layout of the series
@@ -63,7 +63,9 @@ Each token has `line` (1-based), `col` and `len` (UTF-16 units), `kind`
 - `type`: the type's name, or, for a field, the name of the type that owns it;
 - `field`: a field's ident, meaning the byte offset in a structure or the member
   ordinal in a union;
-- `global`: the address of the global data it names.
+- `global`: the address of the global data it names;
+- `split` (PATCHLEVEL 8): for a variable token whose variable holds values of
+  more than one merge group, the split that separates its value (see 5).
 
 Error records have no token keys. The map is captured in-process; `--jobs`
 workers do not carry it.
@@ -212,6 +214,48 @@ past a stop from it (`Window::serve` in Kirin's `decode.rs`).
 | `kuna-cli/src/disassemble/raw_pcode.rs` | `mod kirin_pastbad;`; `kirin_pastbad::take(argv)` before `parse_args_for` in `run`; `kirin_pastbad::skip` in `render`'s `Err` arm before `failure = Some(..)`; `doc.extend(kirin_pastbad::json())` after the `error` member |
 
 Test: `kuna-cli/tests/kirin_pastbad_cli.rs`.
+
+### 5. Splitting a merged variable (`split`, PATCHLEVEL 8)
+
+Ghidra's "Split Out As New Variable". The merge pass joins values that share
+storage into one variable when their lives do not overlap, and each value
+keeps the merge group it was given; a variable whose values carry more than
+one group was merged by choice. `--tokens` gives each token of such a
+variable a `split`: `address`, `hash` (hexadecimal text) and `size`, the
+data-flow hash of one value of the token's group and the address it is
+anchored at, as Ghidra stores a split. Every token of a group names the same
+split, anchored at the group's earliest value whose hash leads back to it: a
+later value, such as a call's output, may not exist yet when the next
+decompile maps the Symbol, and the merge would go on without it.
+
+`kuna serve`'s `decompile` takes `splits`, a list of those objects. Each
+becomes an unnamed dynamic Symbol over its value, isolated without a type or
+name lock, seeded before the first decompile pass: the merge pass leaves the
+group as a variable of its own, the naming pass numbers it and inference
+types it, and the request's `name` and `type` directives already read the
+split output. Splits do not depend on names or on each other's order. The
+answer gains `splits`, per split whether its value ended up in a variable of
+its own (`false` when the hash finds nothing, or the merge pass joined it to
+other values anyway).
+
+The scope drops unlocked Symbols when an analysis restarts. A split's Symbol
+is kept like a locked one, recognised by the staged hash it is mapped over,
+so no other unlocked Symbol is kept.
+
+| File | Hook |
+|---|---|
+| `kuna-console/src/kirin_split.rs` (new) | staging, seeds, outcomes, the token keys |
+| `kuna-console/src/lib.rs` | `pub mod kirin_split;` |
+| `kuna-console/src/project.rs` | `kirin_split::seeds(prog)` as the first `decompile_one`'s `dynamic_symbols`; `kirin_split::record` at the top of the `Ok(mut fd)` arm; `FuncDetail::resolve` takes `&mut fd` |
+| `kuna-console/src/inspect.rs` | `FuncDetail::kirin_splits`, filled by `kirin_split::tokens` in `resolve` (which takes `&mut Funcdata`, as hashing does) |
+| `kuna-decomp/src/p9_emit/kuna_srcmap.rs` (+ tests) | `CodeToken::varref`, copied from a variable token's `EmitToken::varref` in `resolve` |
+| `kuna-decomp/src/p0_knowledge/kirin_splitsymbol.rs` (new) | the staged hashes, `Database::is_kirin_split` |
+| `kuna-decomp/src/p0_knowledge/mod.rs` | `pub mod kirin_splitsymbol;` |
+| `kuna-decomp/src/p0_knowledge/database.rs` | `is_kirin_split` keeps the Symbol in `clear_unlocked_category_negative` and `clear_unlocked` |
+| `kuna-cli/src/kirin_serve.rs` | `splits` on `decompile`, staged around `decompile_entries`; the `splits` answer |
+| `kuna-cli/src/kirin_tokens.rs` | the `split` key |
+
+Test: `kuna-cli/tests/kirin_serve_cli.rs` (`a_split_separates_one_value_of_a_merged_variable`).
 
 ## Known failures unrelated to the fork
 

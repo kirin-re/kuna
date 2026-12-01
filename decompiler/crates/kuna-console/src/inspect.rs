@@ -29,6 +29,8 @@ pub struct FuncDetail {
     pub globals: Vec<GlobalRef>,
     /// Per token, the index in `globals` of the global it names.
     pub token_globals: Vec<Option<usize>>,
+    /// (kirin) Per token, the split that separates its value (`kirin_split`).
+    pub kirin_splits: Vec<Option<crate::kirin_split::Split>>,
 }
 
 /// A global data symbol the code names: its name, address, size and type.
@@ -45,7 +47,7 @@ impl FuncDetail {
     /// the program's output units.
     pub fn resolve(
         prog: &ConsoleProgram,
-        fd: &Funcdata,
+        fd: &mut Funcdata,
         var_refs: &[BTreeSet<u64>],
         raw: &[EmitToken],
         untrimmed: &str,
@@ -61,7 +63,8 @@ impl FuncDetail {
             t.callee = t.callee.map(|a| prog.output_code_offset(a));
         }
         let (globals, token_globals) = global_refs(prog, fd, &tokens);
-        FuncDetail { tokens, tokens_error: None, globals, token_globals }
+        let kirin_splits = crate::kirin_split::tokens(prog, fd, &tokens); // (kirin)
+        FuncDetail { tokens, tokens_error: None, globals, token_globals, kirin_splits }
     }
 }
 

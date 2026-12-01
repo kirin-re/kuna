@@ -67,3 +67,4 @@ mod kuna_dataidentifiers;
 mod kuna_stringoverlaps;
 // (kirin) `--types-first`: caller typedefs before the load-time passes.
 pub mod kirin_typesfirst;
+pub mod kirin_split; // (kirin)

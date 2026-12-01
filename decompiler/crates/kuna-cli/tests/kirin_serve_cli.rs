@@ -247,3 +247,48 @@ fn exported_signatures_name_their_functions_back() {
     let answer = server.ask(serde_json::json!({ "op": "identify", "id": 5, "functions": starts, "fid": [fid] }));
     assert_eq!(identified(&answer), [(0x4017c0, "my_crc".into(), "fid".into())]);
 }
+
+/// The locals a function's code declares: the lines between its braces
+/// that end in a storage comment.
+fn declarations(code: &str) -> Vec<&str> {
+    code.lines().take_while(|line| !line.trim().is_empty()).filter(|line| line.contains("; //")).collect()
+}
+
+#[test]
+fn a_split_separates_one_value_of_a_merged_variable() {
+    let prog = repo_fixture("fid/prog");
+    let function = address(&prog, "sub_401870");
+    let mut server = Server::start(&prog);
+    server.ask(serde_json::json!({"op": "load", "id": 1}));
+    let request = |splits: serde_json::Value| {
+        serde_json::json!({"op": "decompile", "id": 2, "address": function, "splits": splits})
+    };
+    let plain = server.ask(request(serde_json::json!([])));
+    let code = plain["document"]["functions"][0]["code"].as_str().unwrap().to_string();
+    assert!(plain.get("splits").is_none(), "{plain}");
+    // `v2` (eax | edx) holds values of two merge groups; every token of one
+    // group names the same split.
+    let tokens = plain["document"]["functions"][0]["tokens"].as_array().unwrap();
+    let mut splits: Vec<&serde_json::Value> =
+        tokens.iter().filter(|t| t["text"] == "v2").filter_map(|t| t.get("split")).collect();
+    splits.dedup();
+    assert!(splits.len() >= 2, "{splits:?}");
+    let split = splits[0].clone();
+    let answer = server.ask(request(serde_json::json!([split])));
+    assert_eq!(answer["ok"], true, "{answer}");
+    assert_eq!(answer["splits"], serde_json::json!([true]), "{answer}");
+    let after = answer["document"]["functions"][0]["code"].as_str().unwrap();
+    assert_eq!(declarations(after).len(), declarations(&code).len() + 1, "{after}");
+    // A `name` directive of the same request reads the split output.
+    let renamed = server.ask(serde_json::json!({
+        "op": "decompile", "id": 3, "address": function, "splits": [split],
+        "assertions": [format!("name v{} piece", declarations(&code).len() + 1)],
+    }));
+    assert_eq!(renamed["splits"], serde_json::json!([true]), "{renamed}");
+    assert!(renamed["document"]["functions"][0]["code"].as_str().unwrap().contains(" piece; //"), "{renamed}");
+    // A split whose value is not there changes nothing and says so.
+    let missing = serde_json::json!({"address": split["address"], "hash": "0x1", "size": 4});
+    let answer = server.ask(request(serde_json::json!([missing])));
+    assert_eq!(answer["splits"], serde_json::json!([false]), "{answer}");
+    assert_eq!(answer["document"]["functions"][0]["code"].as_str().unwrap(), code);
+}
