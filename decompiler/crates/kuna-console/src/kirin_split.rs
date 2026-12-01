@@ -141,7 +141,7 @@ pub(crate) fn tokens(
     let mut by_index = std::collections::BTreeMap::new();
     for id in fd.vbank().iter_loc() {
         if let Some(v) = fd.vbank().get(id) {
-            if wanted.contains(&(v.get_create_index() as u64)) {
+            if !v.is_constant() && wanted.contains(&(v.get_create_index() as u64)) {
                 by_index.insert(v.get_create_index() as u64, id);
             }
         }

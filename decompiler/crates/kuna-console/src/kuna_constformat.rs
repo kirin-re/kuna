@@ -17,6 +17,9 @@ use kuna_decomp::funcdata::Funcdata;
 use kuna_decomp::varnode::varnode_flags;
 use kuna_num::opcodes::OpCode;
 
+#[path = "kirin_equate.rs"]
+pub mod kirin_equate; // (kirin)
+
 /// Why a format that was applied does not show: the next decompile did not
 /// find the constant again.
 pub const NOT_REPLAYED: &str = "the constant was not found again when the function was decompiled with the format";
@@ -29,6 +32,9 @@ pub fn console_line(addr: u64, format: &str, value: Option<u64>) -> String {
 
 /// The display-format code of a format word (`Symbol::setDisplayFormat`).
 pub fn format_code(word: &str) -> Option<uint4> {
+    if kirin_equate::names(word).is_some() {
+        return Some(0); // (kirin) an equate's names, no format
+    }
     match word {
         "hex" => Some(1),
         "dec" => Some(2),
@@ -169,6 +175,7 @@ pub fn apply(
         let scope = fd.get_scope_local_mut().ok_or_else(|| "Function has no local scope".to_string())?;
         scope.set_display_format(sym, code);
         scope.set_attribute(sym, varnode_flags::typelock);
+        kirin_equate::name(scope, sym, format)?; // (kirin)
     }
     Ok(())
 }
@@ -178,6 +185,8 @@ pub fn holds(fd: &Funcdata, at: &Address, format: &str, value: Option<u64>) -> b
     let (Some(code), Some(lm)) = (format_code(format), fd.get_scope_local()) else { return false };
     constants_read(fd, at).0.into_iter().any(|(vn, held)| {
         value.is_none_or(|value| answers(held, fd.vbank().get(vn).map_or(0, |v| v.get_size()), value))
-            && fd.vn_high_equate_symbol(vn).is_some_and(|sym| lm.database().symbol(sym).dispflags & 7 == code)
+            && fd.vn_high_equate_symbol(vn).is_some_and(|sym| {
+                lm.database().symbol(sym).dispflags & 7 == code && kirin_equate::named(lm, sym, format) // (kirin)
+            })
     })
 }

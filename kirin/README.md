@@ -68,6 +68,10 @@ Each token has `line` (1-based), `col` and `len` (UTF-16 units), `kind`
   more than one merge group, the split that separates its value (see 5).
 - `facet` (PATCHLEVEL 9): for a field token of a union, the edge whose field
   can be forced, with the union's name and its fields' names (see 6).
+- `constant` (PATCHLEVEL 10): for a token printing an integer constant (a
+  number, or an equate's names), the instruction that reads it (`address`),
+  its `value` (hexadecimal text) and `size`, which a `format` directive names
+  it by (see 7).
 
 Error records have no token keys. The map is captured in-process; `--jobs`
 workers do not carry it.
@@ -303,6 +307,42 @@ never resolved the pointer's. The check now runs on the widened edge.
 
 Fixture: `tests/fixtures/kirin-union-facet`. Test:
 `kuna-cli/tests/kirin_serve_cli.rs` (`a_facet_forces_the_union_field_an_edge_reads`).
+
+### 7. Constants: their reader, and equate names (`constant`, `equate:`, PATCHLEVEL 10)
+
+Binary Ninja's "Display As", including its Enumeration. Upstream's `format
+<addr> <format> [<value>]` directive already prints the constant that the
+instruction at `<addr>` reads (and that holds `<value>`) as hex, dec, oct, bin
+or char, through an equate Symbol anchored by the constant's data-flow hash.
+
+`--tokens` names that constant on its tokens: `constant` gives `address`,
+`value` and `size`. Upstream pushes an integer constant as a plain syntax
+atom, so its markup has neither op nor Varnode. The integer path now pushes
+it with its Varnode, and a markup emitter tags it as a variable in the
+constant's colour, as Ghidra's `push_integer` does. The plain text is
+unchanged.
+
+The format word may also be `equate:<names>`: no display format, and the
+equate Symbol is named `<names>`, one identifier, several joined by `|`, or
+those after `~` (`READ|WRITE`, `~EXEC`). Ghidra's `pushEquate` was not
+ported, so the printer now prints such a constant as those names: each a
+token in the constant's colour, with `|` and `~` as operators. The caller
+chooses the names for the value; the engine does not check them against a
+type.
+
+| File | Hook |
+|---|---|
+| `kuna-console/src/kirin_equate.rs` (new, a child of `kuna_constformat`) | `equate:` words, naming the Symbol, the `constant` token key |
+| `kuna-console/src/kuna_constformat.rs` | `#[path] pub mod kirin_equate;`; `format_code` takes `equate:` words as format 0; `apply` names the Symbol; `holds` checks the name |
+| `kuna-console/src/inspect.rs` | `FuncDetail::kirin_constants`, filled by `kirin_equate::tokens` in `resolve` |
+| `kuna-console/src/kirin_split.rs` | constant Varnodes are not split candidates |
+| `kuna-decomp/src/p9_emit/kirin_equate.rs` (new, a child of `printc`) | printing an equate's names; `kirin_push_constant` |
+| `kuna-decomp/src/p9_emit/printc.rs` | `#[path] pub mod kirin_equate;`; the integer path prints an equate's names, else pushes the constant with its Varnode; `emit_atom` tags such an atom as a variable when emitting markup |
+| `kuna-decomp/src/p9_emit/kuna_srcmap.rs` | `CodeToken::varref` and `opref` are kept for value tokens too |
+| `kuna-cli/src/kirin_tokens.rs` | the `constant` key |
+
+Fixture: `tests/fixtures/kirin-equate`. Test: `kuna-cli/tests/kirin_serve_cli.rs`
+(`constants_name_their_reader_and_take_formats_and_equate_names`).
 
 ## Known failures unrelated to the fork
 

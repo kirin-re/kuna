@@ -328,3 +328,47 @@ fn a_facet_forces_the_union_field_an_edge_reads() {
     assert_eq!(answer["facets"], serde_json::json!([false]), "{answer}");
     assert_eq!(answer["document"]["functions"][0]["code"].as_str().unwrap(), code);
 }
+
+#[test]
+fn constants_name_their_reader_and_take_formats_and_equate_names() {
+    let prog = repo_fixture("kirin-equate/equate.so");
+    let mut server = Server::start(&prog);
+    server.ask(serde_json::json!({"op": "load", "id": 1}));
+    let decompile = |server: &mut Server, name: &str, assertions: Vec<String>| {
+        let address = address(&prog, name);
+        server.ask(serde_json::json!({"op": "decompile", "id": 2, "address": address, "assertions": assertions}))
+    };
+    let plain = decompile(&mut server, "open_it", Vec::new());
+    let function = &plain["document"]["functions"][0];
+    assert!(function["code"].as_str().unwrap().contains("sys(fd,100)"), "{plain}");
+    // Every constant names the instruction that reads it, its value and size.
+    let constant = |function: &serde_json::Value, text: &str| -> serde_json::Value {
+        let tokens = function["tokens"].as_array().unwrap();
+        tokens.iter().find(|t| t["text"] == text).and_then(|t| t.get("constant")).cloned().unwrap()
+    };
+    let hundred = constant(function, "100");
+    let three = constant(function, "3");
+    assert_eq!(hundred["value"], "0x64", "{hundred}");
+    let at = |c: &serde_json::Value| format!("0x{:x}", c["address"].as_u64().unwrap());
+    let answer = decompile(
+        &mut server,
+        "open_it",
+        vec![
+            format!("format {} bin {}", at(&hundred), hundred["value"].as_str().unwrap()),
+            format!("format {} equate:READ|WRITE {}", at(&three), three["value"].as_str().unwrap()),
+        ],
+    );
+    let function = &answer["document"]["functions"][0];
+    let code = function["code"].as_str().unwrap();
+    assert!(code.contains("sys(fd,0b01100100)") && code.contains("READ | WRITE"), "{code}");
+    // The names are tokens of the constant, which still names its reader.
+    assert_eq!(constant(function, "WRITE"), three, "{answer}");
+    let answer = decompile(&mut server, "mask", Vec::new());
+    let mask = constant(&answer["document"]["functions"][0], "0xfffffffb");
+    let answer = decompile(&mut server, "mask", vec![format!("format {} equate:~EXEC {}", at(&mask), mask["value"].as_str().unwrap())]);
+    let code = answer["document"]["functions"][0]["code"].as_str().unwrap();
+    assert!(code.contains("x & ~EXEC"), "{answer}");
+    // Names that are not identifiers are refused when parsed.
+    let answer = decompile(&mut server, "mask", vec![format!("format {} equate:1st 0xfffffffb", at(&mask))]);
+    assert!(answer["ok"] == false || answer["document"]["assertions"][0]["status"] != "applied", "{answer}");
+}
