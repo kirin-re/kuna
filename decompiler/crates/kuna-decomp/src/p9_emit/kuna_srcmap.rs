@@ -45,6 +45,9 @@ pub struct CodeToken {
     /// (kirin) The create index of the varnode a variable token prints
     /// (`varref`), so a value can be named apart from its variable.
     pub varref: Option<u64>,
+    /// (kirin) The time of the PcodeOp a field token prints (`opref`), so a
+    /// union field can be forced at it.
+    pub opref: Option<u64>,
 }
 
 /// One `v = K; checker(); return v;` rewrite the presentation pass made, in
@@ -203,6 +206,7 @@ pub fn resolve(
                 type_text,
                 field_ident: t.field_ident.map(i64::from),
                 varref: t.varref.filter(|_| t.kind == TokenKind::Variable).map(|r| r as u64), // (kirin)
+                opref: t.opref.filter(|_| t.kind == TokenKind::Field).map(|r| r as u64), // (kirin)
             })
         })
         .collect()

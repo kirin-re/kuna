@@ -292,3 +292,39 @@ fn a_split_separates_one_value_of_a_merged_variable() {
     assert_eq!(answer["splits"], serde_json::json!([false]), "{answer}");
     assert_eq!(answer["document"]["functions"][0]["code"].as_str().unwrap(), code);
 }
+
+#[test]
+fn a_facet_forces_the_union_field_an_edge_reads() {
+    let prog = repo_fixture("kirin-union-facet/facet.so");
+    let function = address(&prog, "put");
+    let mut server = Server::start(&prog);
+    server.ask(serde_json::json!({"op": "load", "id": 1}));
+    let request = |facets: serde_json::Value| {
+        serde_json::json!({"op": "decompile", "id": 2, "address": function, "facets": facets})
+    };
+    let plain = server.ask(request(serde_json::json!([])));
+    let code = plain["document"]["functions"][0]["code"].as_str().unwrap().to_string();
+    assert!(code.contains("(b->v).i = x;") && plain.get("facets").is_none(), "{plain}");
+    // The union's field token names the edge and every field of the union.
+    let tokens = plain["document"]["functions"][0]["tokens"].as_array().unwrap();
+    let facet = tokens.iter().find(|t| t["text"] == "i").and_then(|t| t.get("facet")).unwrap().clone();
+    assert_eq!(facet["union"], "val", "{facet}");
+    assert_eq!(facet["fields"], serde_json::json!(["i", "f", "u"]), "{facet}");
+    assert!(tokens.iter().filter(|t| t["text"] == "v" || t["text"] == "tag").all(|t| t.get("facet").is_none()));
+    let mut forced = facet.clone();
+    forced.as_object_mut().unwrap().remove("fields");
+    forced["field"] = 2.into();
+    let answer = server.ask(request(serde_json::json!([forced])));
+    assert_eq!(answer["facets"], serde_json::json!([true]), "{answer}");
+    let after = answer["document"]["functions"][0]["code"].as_str().unwrap();
+    assert!(after.contains("(b->v).u = x;"), "{after}");
+    // The forced field's token names the same edge.
+    let tokens = answer["document"]["functions"][0]["tokens"].as_array().unwrap();
+    let again = tokens.iter().find(|t| t["text"] == "u").and_then(|t| t.get("facet")).unwrap();
+    assert_eq!(again["hash"], facet["hash"], "{answer}");
+    // A facet whose edge is not there changes nothing and says so.
+    forced["hash"] = "0x1".into();
+    let answer = server.ask(request(serde_json::json!([forced])));
+    assert_eq!(answer["facets"], serde_json::json!([false]), "{answer}");
+    assert_eq!(answer["document"]["functions"][0]["code"].as_str().unwrap(), code);
+}

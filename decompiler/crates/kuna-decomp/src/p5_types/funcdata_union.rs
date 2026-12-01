@@ -243,11 +243,6 @@ impl Funcdata {
             None => return Ok(false),
         };
         let slot = crate::dynamic::DynamicHash::get_slot_from_hash(hash);
-        if let Some(res) = self.get_union_resolution(&sym_type, op, slot) {
-            if res.get_field_num() == field_number {
-                return Ok(false);
-            }
-        }
         let vn = if slot < 0 {
             self.obank().get(op).and_then(|o| o.get_out())
         } else {
@@ -278,6 +273,14 @@ impl Funcdata {
                     }
                 }
                 _ => {}
+            }
+        }
+        // (kirin) Checked on the edge as widened: the early mapping sees the
+        // Varnode untyped and resolves the plain union's edge, and the late one
+        // must still resolve the pointer's, which the cast pass reads.
+        if let Some(res) = self.get_union_resolution(&unres_type, op, slot) {
+            if res.get_field_num() == field_number {
+                return Ok(false);
             }
         }
         let mut resolve = ResolvedUnion::new_field(Rc::clone(&unres_type), field_number, typegrp.as_ref())?;

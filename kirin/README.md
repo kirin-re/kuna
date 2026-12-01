@@ -66,6 +66,8 @@ Each token has `line` (1-based), `col` and `len` (UTF-16 units), `kind`
 - `global`: the address of the global data it names;
 - `split` (PATCHLEVEL 8): for a variable token whose variable holds values of
   more than one merge group, the split that separates its value (see 5).
+- `facet` (PATCHLEVEL 9): for a field token of a union, the edge whose field
+  can be forced, with the union's name and its fields' names (see 6).
 
 Error records have no token keys. The map is captured in-process; `--jobs`
 workers do not carry it.
@@ -256,6 +258,51 @@ so no other unlocked Symbol is kept.
 | `kuna-cli/src/kirin_tokens.rs` | the `split` key |
 
 Test: `kuna-cli/tests/kirin_serve_cli.rs` (`a_split_separates_one_value_of_a_merged_variable`).
+
+### 6. Forcing a union field (`facet`, PATCHLEVEL 9)
+
+Ghidra's "Force Union Field". Where code reads a union, the cast pass picks a
+field for each data-flow edge (an op and one of its slots). `--tokens` gives
+each field token of a union a `facet`: `address` and `hash` (hexadecimal
+text), the edge's data-flow hash with the slot encoded in it and the address
+it is anchored at, as Ghidra stores a facet, plus `union` and `fields` (the
+union's field names in order).
+
+`kuna serve`'s `decompile` takes `facets`: `{address, hash, union, field}`,
+`field` an index into the union's fields. Each becomes a `UnionFacetSymbol`
+(what `map unionfacet` makes), seeded before the first pass with the splits;
+its locked resolution is what the cast pass reads. The answer gains
+`facets`, per facet whether its field is the one read there.
+
+A pointer to a union resolves on the edge that reads it, and the cast pass
+then inserts a `PTRSUB(p, #0)` carrying the field. That op does not exist when
+facets are mapped, and the edge it feeds then reads it instead of the pointer,
+so neither hashes then as it does in the final code. `insertPtrsubZero`
+therefore notes each edge's hash from before the insertion, and the token's
+facet names that one. Hashing costs a little on every decompile; the output
+is unchanged.
+
+`applyUnionFacet` checked whether the edge already held the field before
+widening the union to the pointer the Varnode carries. The early mapping sees
+the Varnode untyped and resolves the plain union's edge, so the late mapping
+never resolved the pointer's. The check now runs on the widened edge.
+
+| File | Hook |
+|---|---|
+| `kuna-console/src/kirin_unionfacet.rs` (new) | staging, seeds, outcomes, the token keys |
+| `kuna-console/src/lib.rs` | `pub mod kirin_unionfacet;` |
+| `kuna-console/src/project.rs` | `kirin_unionfacet::seeds(prog)` joins the split seeds; `kirin_unionfacet::record` beside `kirin_split::record` |
+| `kuna-console/src/inspect.rs` | `FuncDetail::kirin_facets`, filled by `kirin_unionfacet::tokens` in `resolve` |
+| `kuna-decomp/src/p9_emit/kuna_srcmap.rs` (+ tests) | `CodeToken::opref`, copied from a field token's `EmitToken::opref` in `resolve` |
+| `kuna-decomp/src/p5_types/kirin_unionfacet.rs` (new, a child of `unionresolve`) | `Funcdata::kirin_union_edges`, the noted PTRSUB edges, `edge_hash` |
+| `kuna-decomp/src/p5_types/unionresolve.rs` | `#[path] pub mod kirin_unionfacet;` |
+| `kuna-decomp/src/p9_emit/coreaction_casts.rs` | `cast_insert_ptrsub_zero` hashes the edge first and notes the PTRSUB after |
+| `kuna-decomp/src/p5_types/funcdata_union.rs` | `apply_union_facet` checks for an existing resolution on the widened edge |
+| `kuna-cli/src/kirin_serve.rs` | `facets` on `decompile`, staged around `decompile_entries`; the `facets` answer |
+| `kuna-cli/src/kirin_tokens.rs` | the `facet` key |
+
+Fixture: `tests/fixtures/kirin-union-facet`. Test:
+`kuna-cli/tests/kirin_serve_cli.rs` (`a_facet_forces_the_union_field_an_edge_reads`).
 
 ## Known failures unrelated to the fork
 

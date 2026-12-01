@@ -61,6 +61,17 @@ pub(crate) fn fields(f: &FuncResult) -> Vec<(String, Json)> {
                 ]),
             );
         }
+        if let Some(facet) = detail.kirin_facets.get(i).cloned().flatten() {
+            put(
+                "facet",
+                Json::Object(vec![
+                    ("address".into(), number(facet.address)),
+                    ("hash".into(), Json::Str(format!("0x{:x}", facet.hash))),
+                    ("union".into(), Json::Str(facet.union)),
+                    ("fields".into(), Json::Array(facet.fields.into_iter().map(Json::Str).collect())),
+                ]),
+            );
+        }
         Json::Object(o)
     });
     vec![

@@ -31,6 +31,8 @@ pub struct FuncDetail {
     pub token_globals: Vec<Option<usize>>,
     /// (kirin) Per token, the split that separates its value (`kirin_split`).
     pub kirin_splits: Vec<Option<crate::kirin_split::Split>>,
+    /// (kirin) Per token, the facet that forces a union field (`kirin_unionfacet`).
+    pub kirin_facets: Vec<Option<crate::kirin_unionfacet::FacetAt>>,
 }
 
 /// A global data symbol the code names: its name, address, size and type.
@@ -64,7 +66,8 @@ impl FuncDetail {
         }
         let (globals, token_globals) = global_refs(prog, fd, &tokens);
         let kirin_splits = crate::kirin_split::tokens(prog, fd, &tokens); // (kirin)
-        FuncDetail { tokens, tokens_error: None, globals, token_globals, kirin_splits }
+        let kirin_facets = crate::kirin_unionfacet::tokens(prog, fd, &tokens); // (kirin)
+        FuncDetail { tokens, tokens_error: None, globals, token_globals, kirin_splits, kirin_facets }
     }
 }
 

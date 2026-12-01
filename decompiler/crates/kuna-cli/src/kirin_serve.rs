@@ -67,6 +67,10 @@ enum Request {
         /// as `--tokens` reports them.
         #[serde(default)]
         splits: Vec<SplitAt>,
+        /// Union fields forced at edges (`kuna_console::kirin_unionfacet`),
+        /// as `--tokens` reports the edges.
+        #[serde(default)]
+        facets: Vec<FacetAt>,
     },
     /// Library function names at the caller's function starts ([`identify`]).
     Identify {
@@ -217,6 +221,7 @@ fn decompile(
     assertions: &[String],
     language: Option<&str>,
     splits: &[SplitAt],
+    facets: &[FacetAt],
 ) -> Result<Fields, String> {
     let program = parse_directives(program)?;
     let local = parse_directives(assertions)?;
@@ -245,9 +250,12 @@ fn decompile(
     }
     let interior = crate::interior::selections(prog, args, &targets);
     kuna_console::kirin_split::stage(splits.iter().map(SplitAt::split).collect::<Result<_, _>>()?);
+    kuna_console::kirin_unionfacet::stage(facets.iter().map(FacetAt::facet).collect::<Result<_, _>>()?);
     let funcs = decompile_all::decompile_entries(prog, args, targets, false, true);
     let split_outcomes = kuna_console::kirin_split::outcomes();
     kuna_console::kirin_split::stage(Vec::new());
+    let facet_outcomes = kuna_console::kirin_unionfacet::outcomes();
+    kuna_console::kirin_unionfacet::stage(Vec::new());
     outcomes.extend(prog.assertion_outcomes());
     let error = funcs.iter().find_map(|f| f.error.clone());
     let document = decompile_all::render_result_json(
@@ -263,6 +271,9 @@ fn decompile(
     let mut fields = vec![("ok", "true".into()), ("document", compact(&document)?)];
     if !splits.is_empty() {
         fields.push(("splits", serde_json::to_string(&split_outcomes).unwrap()));
+    }
+    if !facets.is_empty() {
+        fields.push(("facets", serde_json::to_string(&facet_outcomes).unwrap()));
     }
     Ok(fields)
 }
@@ -281,6 +292,24 @@ impl SplitAt {
         let digits = self.hash.strip_prefix("0x").unwrap_or(&self.hash);
         let hash = u64::from_str_radix(digits, 16).map_err(|_| format!("bad split hash {}", self.hash))?;
         Ok(kuna_console::kirin_split::Split { address: self.address, hash, size: self.size })
+    }
+}
+
+/// A forced union field as a request states it: the edge as `--tokens`
+/// reports it, and the field's index in the union.
+#[derive(Deserialize)]
+struct FacetAt {
+    address: u64,
+    hash: String,
+    union: String,
+    field: i32,
+}
+
+impl FacetAt {
+    fn facet(&self) -> Result<kuna_console::kirin_unionfacet::Facet, String> {
+        let digits = self.hash.strip_prefix("0x").unwrap_or(&self.hash);
+        let hash = u64::from_str_radix(digits, 16).map_err(|_| format!("bad facet hash {}", self.hash))?;
+        Ok(kuna_console::kirin_unionfacet::Facet { address: self.address, hash, union: self.union.clone(), field: self.field })
     }
 }
 
@@ -314,9 +343,9 @@ fn serve(args: Args) -> i32 {
                 session = Some(loaded);
                 Ok(fields)
             })),
-            Request::Decompile { id, address, program, assertions, language, splits } => (id, guarded(|| {
+            Request::Decompile { id, address, program, assertions, language, splits, facets } => (id, guarded(|| {
                 let session = session.as_mut().ok_or("load the program first")?;
-                decompile(session, address, &program, &assertions, language.as_deref(), &splits)
+                decompile(session, address, &program, &assertions, language.as_deref(), &splits, &facets)
             })),
             Request::Identify { id, functions, flirt, fid, lanes } => (id, guarded(|| {
                 let session = session.as_ref().ok_or("load the program first")?;
@@ -467,7 +496,7 @@ mod unix {
                             return 101;
                         }
                     }
-                    Request::Decompile { id, address, program, assertions, language, splits } => {
+                    Request::Decompile { id, address, program, assertions, language, splits, facets } => {
                         let Some(loaded) = session.as_mut() else {
                             emit(&line(id, &failure("load the program first")));
                             continue;
@@ -475,7 +504,7 @@ mod unix {
                         let memory = loaded.memory;
                         let started = spawn(id, memory, || {
                             guarded(|| {
-                                decompile(loaded, address, &program, &assertions, language.as_deref(), &splits)
+                                decompile(loaded, address, &program, &assertions, language.as_deref(), &splits, &facets)
                             })
                             .0
                         });

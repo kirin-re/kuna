@@ -741,7 +741,7 @@ pub fn decompile_pulled(
         let mut flow_ovr = flow_ovr;
         flow_ovr.extend(seed.flow_overrides.iter().cloned());
         let replay = crate::assertions::has_symbol_scoped(prog, &name, single_target);
-        let kirin_splits = crate::kirin_split::seeds(prog); // (kirin)
+        let kirin_splits = [crate::kirin_split::seeds(prog), crate::kirin_unionfacet::seeds(prog)].concat(); // (kirin)
         prog.arch_mut().kuna_record_names = replay;
         let step = crate::decompile_step::decompile_one(
             prog.arch_mut(),
@@ -808,6 +808,7 @@ pub fn decompile_pulled(
         match result {
             Ok(mut fd) => {
                 crate::kirin_split::record(prog, &mut fd); // (kirin)
+                crate::kirin_unionfacet::record(prog, &mut fd); // (kirin)
                 // (kuna `--assert`) The flow overrides the follower REFUSED are only
                 // known now: `function_seed` recorded `applied` when it seeded them.
                 crate::assertions::record_rejected_flow_overrides(
