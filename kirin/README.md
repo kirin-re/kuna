@@ -10,8 +10,9 @@ byte-identical to upstream's. Upstream's parity gates hold the fork to that.
 
 ## Layout of the series
 
-- Branch `kirin` is an upstream release tag plus the fork's commits, never a
-  merge. Each commit is one feature, and its subject starts with `kirin:`.
+- Branch `kirin-server` is an upstream release tag plus the fork's commits,
+  never a merge. (Branch `kirin` holds the older grammar patch for
+  `__attribute__((packed))`, which the server replaced.) Each commit is one feature, and its subject starts with `kirin:`.
 - `kirin/` holds the fork's tooling and docs. Upstream never touches it, so it
   cannot conflict.
 - New code goes in new files named `kirin_*`. Upstream files get only small

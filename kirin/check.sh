@@ -12,6 +12,9 @@ quick=false
 
 step() { printf '\n=== %s\n' "$*"; }
 
+# `make test` builds its binaries only when they are missing, so after a
+# rebase it would test the previous engine: build them first.
+step "build";            make binaries specs
 step "fork tests"
 (cd decompiler && cargo test -q -p kuna-cli --test integration kirin_)
 (cd decompiler && cargo test -q -p kuna-decomp --lib kuna_srcmap)

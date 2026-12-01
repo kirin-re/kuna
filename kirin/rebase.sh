@@ -39,13 +39,15 @@ case "${1:-}" in
     '') sed -n '2,10p' "$0"; exit 2 ;;
 esac
 
-[ "$(git rev-parse --abbrev-ref HEAD)" = kirin ] || { echo "error: check out branch kirin first" >&2; exit 1; }
+# The series' branch (kirin-server; kirin holds the older grammar patch).
+branch="$(git rev-parse --abbrev-ref HEAD)"
+case "$branch" in kirin|kirin-server) ;; *) echo "error: check out the series' branch (kirin-server) first" >&2; exit 1 ;; esac
 git diff --quiet && git diff --cached --quiet || { echo "error: the working tree has changes" >&2; exit 1; }
 
 git fetch --quiet --tags upstream
 new="$1"
 if [ "$new" = latest ]; then
-    new="$(git tag --list 'v[0-9]*.[0-9]*' --sort=-v:refname | grep -v -- - | head -n 1)"
+    new="$(git tag --list 'v[0-9]*.[0-9]*' --sort=-v:refname | awk '!/-/' | head -n 1)"
 fi
 git rev-parse -q --verify "refs/tags/$new" >/dev/null || { echo "error: no tag $new" >&2; exit 1; }
 old="$(base)"
@@ -55,7 +57,7 @@ git branch -f "kirin-on-$old" HEAD
 git config kirin.rebase-from "$old"
 echo "rebasing $(git rev-list --count "$old..HEAD") fork commits from $old onto $new"
 echo "(old series kept as kirin-on-$old)"
-if git rebase --onto "$new" "$old" kirin; then
+if git rebase --onto "$new" "$old" "$branch"; then
     finish
 else
     cat >&2 <<EOF
