@@ -7,6 +7,8 @@ is the private fork.
 
 Every change is opt-in behind a flag, option or request field, so default output stays
 byte-identical to upstream's. Upstream's parity gates hold the fork to that.
+The one exception is a fix to upstream's own behaviour (section 10), which
+no flag could sensibly guard.
 
 ## Layout of the series
 
@@ -427,6 +429,25 @@ Without `fork` (Windows) a `run` request is refused.
 | `kuna-cli/src/kirin_serve.rs` | `--decode`, the `Run` request, answers with a payload (`spawn_with_payload`, `emit_bytes`) |
 
 Test: `kuna-cli/tests/kirin_decode_cli.rs` (Unix).
+
+### 10. Rust v0 names in Mach-O (PATCHLEVEL 13; changes default output)
+
+Mach-O prefixes every symbol with an underscore, so rustc's v0 names read
+`__R…` there. The demangler's prefix gate (`skip`) admitted `_R…` and the
+Itanium `__Z…`, but not `__R…`, so every v0 Rust name in a Mach-O binary
+stayed mangled (`__RNvNtCs…_4core9panicking9panic_fmt` for
+`core::panicking::panic_fmt`), in function names and decompiler output
+alike. The gate now also admits a `__R…` name that `rustc_demangle` parses;
+the rest of the path already read both spellings. This is a bug fix to
+upstream's default output, not an option: report it upstream, and drop the
+patch once upstream has it.
+
+| File | Hook |
+|---|---|
+| `kuna-analysis/src/analyzers/demangle/kirin_macho_rust.rs` (new) | `is_v0` and its tests |
+| `kuna-analysis/src/analyzers/demangle/mod.rs` | `mod kirin_macho_rust;` and the `kirin_macho_rust::is_v0` arm in `skip` |
+
+Test: `kuna-analysis` lib tests `kirin_macho_rust`.
 
 ## Releases
 
