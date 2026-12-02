@@ -23,6 +23,9 @@
 //! stdout. Each answer line starts with [`MARK`], so other output on stdout is
 //! never mistaken for one, and carries its request's `id`.
 
+// `run` requests need fork; elsewhere they are refused.
+#[cfg(unix)]
+mod decode;
 mod export;
 mod identify;
 mod layouts;
@@ -101,6 +104,15 @@ enum Request {
         #[serde(default)]
         library: String,
     },
+    /// A `raw-pcode` or `disassemble` run, answered as the command would
+    /// answer it, on the program loaded once for it ([`decode`]).
+    Run {
+        id: u64,
+        /// The command's name, then its arguments.
+        argv: Vec<String>,
+        /// Bytes the request may allocate beyond the loaded program (Linux).
+        memory: Option<u64>,
+    },
     Cancel {
         id: u64,
     },
@@ -122,8 +134,12 @@ fn failure(error: &str) -> Fields {
 }
 
 fn emit(text: &str) {
+    emit_bytes(text.as_bytes());
+}
+
+fn emit_bytes(bytes: &[u8]) {
     let mut out = std::io::stdout().lock();
-    let _ = out.write_all(text.as_bytes());
+    let _ = out.write_all(bytes);
     let _ = out.flush();
 }
 
@@ -143,6 +159,9 @@ struct Session {
 }
 
 pub(crate) fn run(argv: &[String]) -> i32 {
+    if argv.first().is_some_and(|arg| arg == "--decode") {
+        return serve(None);
+    }
     let mut argv = argv.to_vec();
     // An archive member is staged to a file, as for the CLI's image commands.
     let _staged = match crate::armember::resolve("decompile-all", &mut argv) {
@@ -161,7 +180,7 @@ pub(crate) fn run(argv: &[String]) -> i32 {
         }
     };
     args.json = true;
-    serve(args)
+    serve(Some(args))
 }
 
 /// Runs `work` and turns a panic into an answer.
@@ -321,9 +340,9 @@ fn compact(document: &str) -> Result<String, String> {
 }
 
 #[cfg(not(unix))]
-fn serve(args: Args) -> i32 {
+fn serve(args: Option<Args>) -> i32 {
     use std::io::BufRead;
-    let mut pending = Some(args);
+    let mut pending = args;
     let mut session = None;
     for text in std::io::stdin().lock().lines() {
         let Ok(text) = text else { break };
@@ -361,6 +380,8 @@ fn serve(args: Args) -> i32 {
                 let request = export::Write { records: &records, flirt: flirt.as_ref(), fid: fid.as_ref(), library: &library };
                 export::write(&session.prog, &session.args.binary, request)
             })),
+            // Each run needs a fresh copy of the loaded program (`decode`).
+            Request::Run { id, .. } => (id, (failure("decoding requests need fork (Unix)"), false)),
             Request::Cancel { id } => (id, (failure("requests run one at a time here"), false)),
         };
         emit(&line(id, &fields));
@@ -372,7 +393,7 @@ fn serve(args: Args) -> i32 {
 }
 
 #[cfg(unix)]
-fn serve(args: Args) -> i32 {
+fn serve(args: Option<Args>) -> i32 {
     unix::serve(args)
 }
 
@@ -424,6 +445,16 @@ mod unix {
         memory: Option<u64>,
         work: impl FnOnce() -> Fields,
     ) -> Result<(libc::pid_t, Child), String> {
+        spawn_with_payload(id, memory, || (work(), Vec::new()))
+    }
+
+    /// [`spawn`], with bytes after the answer line (then a newline), whose
+    /// length the answer states.
+    fn spawn_with_payload(
+        id: u64,
+        memory: Option<u64>,
+        work: impl FnOnce() -> (Fields, Vec<u8>),
+    ) -> Result<(libc::pid_t, Child), String> {
         let mut fds = [0 as libc::c_int; 2];
         if unsafe { libc::pipe(fds.as_mut_ptr()) } != 0 {
             return Err("could not create a pipe".into());
@@ -452,8 +483,12 @@ mod unix {
                     let rlimit = libc::rlimit { rlim_cur: limit, rlim_max: limit };
                     unsafe { libc::setrlimit(libc::RLIMIT_DATA, &rlimit) };
                 }
-                let fields = work();
+                let (fields, payload) = work();
                 write_all(fds[1], line(id, &fields).as_bytes());
+                if !payload.is_empty() {
+                    write_all(fds[1], &payload);
+                    write_all(fds[1], b"\n");
+                }
                 unsafe { libc::_exit(0) }
             }
             pid => {
@@ -463,8 +498,8 @@ mod unix {
         }
     }
 
-    pub(super) fn serve(args: Args) -> i32 {
-        let mut pending = Some(args);
+    pub(super) fn serve(args: Option<Args>) -> i32 {
+        let mut pending = args;
         let mut session: Option<Session> = None;
         let mut input = Vec::new();
         let mut children: BTreeMap<libc::pid_t, Child> = BTreeMap::new();
@@ -573,6 +608,26 @@ mod unix {
                             Err(error) => emit(&line(id, &failure(&error))),
                         }
                     }
+                    Request::Run { id, argv, memory } => {
+                        let Some((command, rest)) = argv.split_first() else {
+                            emit(&line(id, &failure("no command")));
+                            continue;
+                        };
+                        if !decode::COMMANDS.contains(&command.as_str()) {
+                            emit(&line(id, &failure(&format!("cannot run {command}"))));
+                            continue;
+                        }
+                        // A program that does not load here loads in the
+                        // request, which reports why as the command would.
+                        let _ = guarded(|| decode::prepare(command, rest).map(|()| Vec::new()));
+                        let started = spawn_with_payload(id, memory, || decode::run(command, rest));
+                        match started {
+                            Ok((pid, child)) => {
+                                children.insert(pid, child);
+                            }
+                            Err(error) => emit(&line(id, &failure(&error))),
+                        }
+                    }
                     Request::Cancel { id } => {
                         for (pid, child) in children.iter_mut() {
                             if child.id == id {
@@ -628,7 +683,7 @@ mod unix {
                 unsafe { libc::waitpid(*pid, &mut status, 0) };
                 let answered = child.answer.ends_with(b"\n");
                 if answered {
-                    emit(&String::from_utf8_lossy(&child.answer));
+                    emit_bytes(&child.answer);
                 } else if child.cancelled {
                     emit(&line(child.id, &vec![("ok", "false".into()), ("cancelled", "true".into())]));
                 } else {

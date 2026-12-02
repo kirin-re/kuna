@@ -1010,3 +1010,6 @@ mod kirin_typesfirst_cli;
 mod kirin_serve_cli;
 #[path = "kirin_pastbad_cli.rs"]
 mod kirin_pastbad_cli;
+#[cfg(unix)]
+#[path = "kirin_decode_cli.rs"]
+mod kirin_decode_cli;

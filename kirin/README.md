@@ -392,6 +392,42 @@ kind.
 Fixture: `tests/fixtures/kirin-callsite`. Test: `kuna-cli/tests/kirin_serve_cli.rs`
 (`calls_name_their_instruction_and_prototype_which_callproto_overrides`).
 
+### 9. Decoding on a loaded program (`kuna serve --decode`, PATCHLEVEL 12)
+
+`raw-pcode` and `disassemble` load their program on every run, and a caller
+reading a program window by window (Kirin's background decoding) pays that
+load, and a process start, for every 4-64 KiB of code. `kuna serve --decode`
+keeps programs loaded and answers `run {argv, memory?}` requests, `argv`
+being a command (`raw-pcode` or `disassemble`) and its arguments as the CLI
+takes them.
+
+The server loads what the run would load, as `load_target` chooses between
+the windowed load and the full one (both when the windowed answer would not
+be final), keeping four programs (32-bit ARM asks for each instruction set).
+It then forks a child that runs the command unchanged through `main`'s
+argument handling, with stdout and stderr captured in temporary files. In
+the child, `load_target` takes the held program in place of loading it,
+only when its key (binary, options after the mode preset, declared
+functions, slice, target, sleighpath, ISA, JSON) is the one the run would
+load; anything else loads as usual. A lift can leave decoding context in
+the program, and the child's copy is discarded, so answers are a fresh
+process's. Raw-image loads (`--raw-image`) and `--image`/`--member` runs
+are not preloaded.
+
+The answer line holds `status` (the exit status), `stdout` and `stderr`
+(byte lengths) and `peak` (the child's peak resident bytes, shared pages
+included); the captured output and diagnostics follow it, then a newline.
+Without `fork` (Windows) a `run` request is refused.
+
+| File | Hook |
+|---|---|
+| `kuna-cli/src/kirin_serve/decode.rs` (new) | the `run` request's child: capture and dispatch |
+| `kuna-cli/src/disassemble/kirin_preload.rs` (new) | the held programs, `prepare` and `take` |
+| `kuna-cli/src/disassemble.rs` | `pub(crate) mod kirin_preload;` and `kirin_preload::take` at the top of `load_target` |
+| `kuna-cli/src/kirin_serve.rs` | `--decode`, the `Run` request, answers with a payload (`spawn_with_payload`, `emit_bytes`) |
+
+Test: `kuna-cli/tests/kirin_decode_cli.rs` (Unix).
+
 ## Releases
 
 `.github/workflows/release.yml` publishes binaries for every platform when

@@ -94,6 +94,7 @@
 mod fixups;
 mod provenance;
 pub(crate) mod raw_pcode;
+pub(crate) mod kirin_preload; // (kirin) kuna serve --decode
 
 use kuna_console::disasm::{
     self, hex, mapped_run_end, read_upto, CodeWalk, Row, Skip, Window, DERIVED_INSTRUCTION_CAP,
@@ -319,6 +320,7 @@ fn load_target(
     want: ViewRequest,
     bounded: bool,
 ) -> Result<(ConsoleProgram, Region), String> {
+    if let Some(loaded) = kirin_preload::take(args, want, bounded) { return loaded; } // (kirin) kuna serve --decode
     let options = mode_options_for_binary(args.mode.as_deref(), &args.binary, args.options.clone())?;
     if args.raw_base.is_some() {
         let load = load_args(args, options);
