@@ -449,6 +449,24 @@ patch once upstream has it.
 
 Test: `kuna-analysis` lib tests `kirin_macho_rust`.
 
+### 11. Demangling names (`kuna demangle`, PATCHLEVEL 14)
+
+Kirin reads a container's imports and exports itself, so their names are the
+linker's (`__ZNSt3__14coutE`), while the engine's function names are
+demangled (`std::__1::cout`). `kuna demangle` gives any name the engine's
+spelling without loading a program: one name per line on stdin, and on
+stdout one JSON array holding, in order, each name as
+`demangle::demangle_name` prints it (C++ Itanium and MSVC, Rust legacy and
+v0, Swift; name-only), or `null` where the name is not mangled or does not
+demangle. Default output is unchanged.
+
+| File | Hook |
+|---|---|
+| `kuna-cli/src/kirin_demangle.rs` (new) | the command and its test |
+| `kuna-cli/src/main.rs` | `mod kirin_demangle;` and the `("demangle", kirin_demangle::run)` row in `COMMANDS` |
+
+Test: `kuna-cli` bin tests `kirin_demangle`.
+
 ## Releases
 
 `.github/workflows/release.yml` publishes binaries for every platform when

@@ -25,6 +25,7 @@ mod interior;
 mod jobs;
 mod jsonfmt;
 mod kirin_tokens;
+mod kirin_demangle; // (kirin)
 mod kirin_serve; // (kirin)
 mod kuna_allocrelease;
 mod limits;
@@ -74,6 +75,7 @@ const COMMANDS: &[(&str, CommandHandler)] = &[
     ("fid", fid::run),
     ("flirt", flirt::run),
     ("rust-signatures", rust_signatures::run),
+    ("demangle", kirin_demangle::run), // (kirin)
     ("serve", kirin_serve::run), // (kirin)
 ];
 

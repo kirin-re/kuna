@@ -19,6 +19,7 @@ step "fork tests"
 (cd decompiler && cargo test -q -p kuna-cli --test integration kirin_)
 (cd decompiler && cargo test -q -p kuna-decomp --lib kuna_srcmap)
 (cd decompiler && cargo test -q -p kuna-analysis --lib kirin_macho_rust)
+(cd decompiler && cargo test -q -p kuna-cli --bin kuna kirin_demangle)
 step "make test";        make test
 step "make test-stages"; make test-stages
 step "make check-spec";  make check-spec
