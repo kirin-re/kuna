@@ -392,6 +392,17 @@ kind.
 Fixture: `tests/fixtures/kirin-callsite`. Test: `kuna-cli/tests/kirin_serve_cli.rs`
 (`calls_name_their_instruction_and_prototype_which_callproto_overrides`).
 
+## Releases
+
+`.github/workflows/release.yml` publishes binaries for every platform when
+`kirin/PATCHLEVEL` changes on `kirin-server` (or on request from the Actions
+tab), tagged `v<upstream>-kirin.<PATCHLEVEL>`, the version `kirin/version.sh`
+prints. Its hooks: the trigger (upstream releases nightly and when `VERSION`
+changes) and the version step (upstream counts its own release tags). The
+version needs the upstream base tag on GitHub, so `rebase.sh --finish` pushes
+it. Upstream's Nightly workflow is disabled in the repository's settings, not
+in its file.
+
 ## Known failures unrelated to the fork
 
 On a machine without MinGW binutils, the `pe32_*` CLI tests and

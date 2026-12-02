@@ -21,6 +21,8 @@ finish() {
     new="$(base)"
     old="$(git config kirin.rebase-from || true)"
     echo "series now on $new"
+    # The release workflow reads the version from this tag.
+    git push --quiet origin "refs/tags/$new" || echo "warning: could not push $new to origin" >&2
     if [ -n "$old" ] && git rev-parse -q --verify "kirin-on-$old" >/dev/null; then
         echo
         echo "=== how each patch changed (git range-diff):"

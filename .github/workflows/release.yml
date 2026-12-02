@@ -21,14 +21,11 @@ name: Release binaries
 # publish nothing.
 
 on:
-  # Nightly, 06:00 UTC (~02:00 America/New_York) -- after the day's merges.
-  schedule:
-    - cron: "0 6 * * *"
-  # A MAJOR bump is an intentional milestone, so release it the moment it lands
-  # instead of waiting for the night's run.
+  # (kirin) The fork releases when its PATCHLEVEL changes, not nightly: its
+  # version is kirin/version.sh's, and Kirin pins that exact string.
   push:
-    branches: [main]
-    paths: [VERSION]
+    branches: [kirin-server]
+    paths: [kirin/PATCHLEVEL]
   # Cut a release on demand from the Actions tab (also re-runs a failed one).
   workflow_dispatch:
 
@@ -64,7 +61,7 @@ jobs:
       - name: Compute MAJOR.MINOR and check the tag is free
         id: ver
         run: |
-          ver="$(bash scripts/version.sh)"
+          ver="$(bash kirin/version.sh)" # (kirin) <upstream>-kirin.<PATCHLEVEL>
           echo "version=$ver" | tee -a "$GITHUB_OUTPUT"
           if git ls-remote --exit-code --tags origin "refs/tags/v$ver" >/dev/null; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
