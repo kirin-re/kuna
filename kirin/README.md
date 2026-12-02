@@ -467,6 +467,31 @@ demangle. Default output is unchanged.
 
 Test: `kuna-cli` bin tests `kirin_demangle`.
 
+### 12. A format on an index `castarith` makes (PATCHLEVEL 15)
+
+`kuna_castarith` turns `INT_ADD(p, #0x34)` into `PTRADD(p, #0xd, #4)`
+inside `ActionSetCasts`, with a new constant for the index, after the last
+`ActionDynamicSymbols`. A `format` on the printed index (`((int *)p)[0xd]`,
+whose token names it) anchored its equate to that new constant's data-flow
+hash, which the next decompile never finds, since dynamic Symbols are bound
+while the byte offset is still there: every such format was refused as not
+found again. The rewrite now records, per index it makes, the hash of the
+offset it replaced; `build_dynamic_symbol` anchors a Symbol on such an index
+there, and the equate the next decompile binds to the offset moves to the
+index as it is made. The format applies to the index as printed (`[13]`,
+`[0b00001101]`, an equate's names). Indices Ghidra's own rules make earlier
+were never affected.
+
+| File | Hook |
+|---|---|
+| `kuna-decomp/src/p9_emit/kirin_indexequate.rs` (new) | `Origins`, `replaced`, `origin` |
+| `kuna-decomp/src/p9_emit/mod.rs` | `pub mod kirin_indexequate;` |
+| `kuna-decomp/src/p9_emit/kuna_castarith.rs` | `kirin_indexequate::replaced` in `apply`, before the inputs are replaced |
+| `kuna-decomp/src/substrate/funcdata.rs` | the `kirin_index_origins` field, its initializer and its reset in `clear`; `build_dynamic_symbol` takes `kirin_indexequate::origin` before hashing |
+
+Fixture: `tests/fixtures/kirin-equate` (`pick`). Test:
+`kuna-cli/tests/kirin_serve_cli.rs` (`an_array_index_takes_a_format`).
+
 ## Releases
 
 `.github/workflows/release.yml` publishes binaries for every platform when

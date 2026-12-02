@@ -330,6 +330,31 @@ fn a_facet_forces_the_union_field_an_edge_reads() {
 }
 
 #[test]
+fn an_array_index_takes_a_format() {
+    // `((int *)p)[0xd]` is `p + 0x34` until `kuna_castarith` makes the index,
+    // after dynamic Symbols are bound: the format must still find it.
+    let prog = repo_fixture("kirin-equate/equate.so");
+    let mut server = Server::start(&prog);
+    server.ask(serde_json::json!({"op": "load", "id": 1}));
+    let address = address(&prog, "pick");
+    let mut decompile = |assertions: Vec<String>| {
+        server.ask(serde_json::json!({"op": "decompile", "id": 2, "address": address, "assertions": assertions}))
+    };
+    let plain = decompile(Vec::new());
+    let function = &plain["document"]["functions"][0];
+    assert!(function["code"].as_str().unwrap().contains("((int *)p)[0xd]"), "{plain}");
+    let index = function["tokens"].as_array().unwrap().iter().find(|t| t["text"] == "0xd").and_then(|t| t.get("constant")).cloned().unwrap();
+    let at = format!("0x{:x}", index["address"].as_u64().unwrap());
+    for (word, printed) in [("dec", "[13]"), ("bin", "[0b00001101]"), ("equate:LAST", "[LAST]")] {
+        let answer = decompile(vec![format!("format {at} {word} 0xd")]);
+        let document = &answer["document"];
+        assert_eq!(document["assertions"][0]["status"], "applied", "{answer}");
+        let code = document["functions"][0]["code"].as_str().unwrap();
+        assert!(code.contains(&format!("((int *)p){printed}")), "{word}: {code}");
+    }
+}
+
+#[test]
 fn constants_name_their_reader_and_take_formats_and_equate_names() {
     let prog = repo_fixture("kirin-equate/equate.so");
     let mut server = Server::start(&prog);
