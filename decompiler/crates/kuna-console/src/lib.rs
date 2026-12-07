@@ -42,6 +42,7 @@ pub mod kuna_retcallchain;
 pub mod kuna_console;
 pub mod kuna_hightarget;
 pub mod kuna_constformat;
+pub mod kirin_observer; // (kirin)
 pub mod kuna_callwide;
 pub mod kuna_declaredbytes;
 pub mod kuna_coverage;
