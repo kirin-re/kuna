@@ -33,6 +33,7 @@ fn token(line: usize, col: usize, text: &str) -> CodeToken {
         type_text: None,
         field_ident: None,
         varref: None,
+        opref: None,
     }
 }
 
