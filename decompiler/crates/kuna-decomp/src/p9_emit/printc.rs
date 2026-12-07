@@ -72,6 +72,8 @@
 
 #[path = "kirin_equate.rs"]
 pub mod kirin_equate; // (kirin)
+#[path = "kirin_callsite.rs"]
+pub mod kirin_callsite; // (kirin)
 use kuna_base::address::{calc_mask, Address};
 use kuna_base::space::AddrSpace;
 use kuna_base::error::KunaResult;
