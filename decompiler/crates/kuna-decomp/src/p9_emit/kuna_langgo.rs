@@ -1124,11 +1124,8 @@ impl PrintC {
             } else {
                 format!("0x{raw:x}")
             };
-            self.push_atom(&Atom::syntax(
-                literal,
-                TagType::Syntax,
-                AtomHighlight::const_color,
-            ));
+            let signed = target.get_metatype() == type_metatype::TYPE_INT;
+            self.kirin_push_converted(fd, value, op, raw, target.get_size(), signed, literal); // (kirin)
             return;
         }
         if GO_SPELLER.declarator(&self.rt_ctx, target).0
