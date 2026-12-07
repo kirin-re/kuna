@@ -7,6 +7,7 @@ pub mod options;
 mod kuna_option_dispatch;
 pub mod modes;
 pub mod database;
+pub mod kirin_splitsymbol; // (kirin)
 pub mod overrides;
 pub mod kuna_phases;
 pub mod kuna_assert;

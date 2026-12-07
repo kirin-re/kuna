@@ -42,6 +42,9 @@ pub struct CodeToken {
     /// (kirin) A field token's ident in the type `type_text` names: the byte
     /// offset in a structure, the member ordinal in a union.
     pub field_ident: Option<i64>,
+    /// (kirin) The create index of the varnode a variable token prints
+    /// (`varref`), so a value can be named apart from its variable.
+    pub varref: Option<u64>,
 }
 
 /// One `v = K; checker(); return v;` rewrite the presentation pass made, in
@@ -199,6 +202,7 @@ pub fn resolve(
                 decl,
                 type_text,
                 field_ident: t.field_ident.map(i64::from),
+                varref: t.varref.filter(|_| t.kind == TokenKind::Variable), // (kirin)
             })
         })
         .collect()
