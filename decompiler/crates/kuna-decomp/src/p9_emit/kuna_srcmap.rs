@@ -42,11 +42,13 @@ pub struct CodeToken {
     /// (kirin) A field token's ident in the type `type_text` names: the byte
     /// offset in a structure, the member ordinal in a union.
     pub field_ident: Option<i64>,
-    /// (kirin) The create index of the varnode a variable token prints
-    /// (`varref`), so a value can be named apart from its variable.
+    /// (kirin) The create index of the varnode a variable or value token
+    /// prints (`varref`), so a value can be named apart from its variable and
+    /// a constant found by the op that reads it.
     pub varref: Option<u64>,
-    /// (kirin) The time of the PcodeOp a field token prints (`opref`), so a
-    /// union field can be forced at it.
+    /// (kirin) The time of the PcodeOp a field or value token prints
+    /// (`opref`), so a union field can be forced at it and a constant's
+    /// reading instruction found.
     pub opref: Option<u64>,
 }
 
@@ -206,7 +208,7 @@ pub fn resolve(
                 type_text,
                 field_ident: t.field_ident.map(i64::from),
                 varref: t.varref.filter(|_| matches!(t.kind, TokenKind::Variable | TokenKind::Value)), // (kirin)
-                opref: t.opref, // (kirin)
+                opref: t.opref.filter(|_| matches!(t.kind, TokenKind::Field | TokenKind::Value)), // (kirin)
             })
         })
         .collect()
