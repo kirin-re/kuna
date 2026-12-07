@@ -803,6 +803,7 @@ pub fn decompile_pulled(
         // decompile below; the park needs the address afterwards.
         let park_entry = entry.clone();
         let replay = crate::assertions::has_symbol_scoped(prog, &name, single_target);
+        let kirin_symbols = crate::kirin_observer::dynamic_symbols(prog); // (kirin)
         prog.arch_mut().kuna_record_names = replay;
         let step = {
             let (arch, extent) = prog.arch_and_declared_extents();
@@ -815,7 +816,7 @@ pub fn decompile_pulled(
                     purpose: kuna_decomp::decompile_drive::DrivePurpose::Batch,
                     mapped_symbols: &mapped,
                     usepoint_symbols: &[],
-                    dynamic_symbols: &[],
+                    dynamic_symbols: &kirin_symbols, // (kirin)
                     object_assertions: &[],
                     pending_proto: seed.pending_proto.as_ref(),
                     flow_overrides: &seed.flow_overrides,
@@ -878,6 +879,7 @@ pub fn decompile_pulled(
         };
         match result {
             Ok(mut fd) => {
+                crate::kirin_observer::decompiled(prog, &mut fd); // (kirin)
                 // (kuna `--assert`) The flow overrides the follower REFUSED are only
                 // known now: `function_seed` recorded `applied` when it seeded them.
                 crate::assertions::record_rejected_flow_overrides(
@@ -1035,6 +1037,9 @@ pub fn decompile_pulled(
                             prog, &fd, &var_refs, &raw_tokens, &untrimmed, &code, &variables,
                         ))
                     });
+                    if let Some(detail) = &detail {
+                        crate::kirin_observer::tokens(prog, &mut fd, &detail.tokens); // (kirin)
+                    }
                     for variable in &mut variables {
                         for address in &mut variable.addresses {
                             *address = prog.output_code_offset(*address);
