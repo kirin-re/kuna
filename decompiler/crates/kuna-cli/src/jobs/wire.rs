@@ -926,6 +926,9 @@ fn read_detail(r: &mut Reader<'_>) -> Option<Option<Box<kuna_console::inspect::F
                 d => Some(*TOKEN_DECLS.get(d as usize - 1)?),
             },
             type_text: r.opt_string()?,
+            field_ident: None, // (kirin)
+            varref: None, // (kirin)
+            opref: None, // (kirin)
         });
     }
     let n = r.u32()? as usize;

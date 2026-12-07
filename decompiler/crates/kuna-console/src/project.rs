@@ -3708,6 +3708,9 @@ mod tests {
             var: None,
             decl: None,
             type_text: None,
+            field_ident: None, // (kirin)
+            varref: None, // (kirin)
+            opref: None, // (kirin)
         };
         use kuna_decomp::prettyprint::{SyntaxHighlight, TokenKind};
         let line = |n: usize| {
