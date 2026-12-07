@@ -83,6 +83,7 @@ pub mod kuna_cppsig;
 // (kuna) Swift demangling (`$s` stable mangling + the ObjC runtime's `_Tt` names).
 pub mod kuna_swift;
 mod kuna_msvcsig;
+mod kirin_macho_rust; // (kirin) Mach-O `__R…`
 
 /// `GnuDemangler.GLOBAL_PREFIX` (`GnuDemangler.java:35`).
 const GLOBAL_PREFIX: &str = "_GLOBAL_";
@@ -134,6 +135,9 @@ fn skip(raw: &str) -> bool {
     // Rust v0 mangling (`_R...`). Not in Ghidra's Itanium-only `skip`, but kuna
     // also feeds `rustc_demangle`, which owns this prefix; gate it the same way.
     if raw.starts_with("_R") {
+        return false;
+    }
+    if kirin_macho_rust::is_v0(raw) { // (kirin) Mach-O `__R…`
         return false;
     }
     if is_gnu2_or_3_pattern(raw) {
