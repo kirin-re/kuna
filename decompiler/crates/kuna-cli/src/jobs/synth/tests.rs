@@ -161,6 +161,7 @@ fn a_structure_rename_carries_the_token_map() {
     let token = |line, col, kind, color, text: &str, type_text: Option<&str>| CodeToken {
         line, col, len: text.encode_utf16().count(), kind, color, text: text.into(),
         address: None, callee: None, var: None, decl: None, type_text: type_text.map(Into::into),
+        field_ident: None, varref: None, opref: None, // (kirin)
     };
     let mut r = sample_result();
     r.code = Some("void f(struct_3 *a0) // é struct_3\n{\n  a0->x_é = (struct_3 *)0;\n}".into());

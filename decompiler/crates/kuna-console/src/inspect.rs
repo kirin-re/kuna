@@ -102,6 +102,9 @@ impl FuncDetail {
                 var: None,
                 decl: None,
                 type_text: (kind == TokenKind::Type).then(|| text.to_string()),
+                field_ident: None, // (kirin)
+                varref: None, // (kirin)
+                opref: None, // (kirin)
             };
             let run = [
                 token(col, TokenKind::Syntax, SyntaxHighlight::NoColor, "("),
