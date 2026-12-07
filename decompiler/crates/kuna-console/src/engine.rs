@@ -37,6 +37,7 @@ mod kuna_crtnames;
 mod kuna_interiorflow;
 mod kuna_boundaries;
 mod kuna_seededentry;
+mod kirin_program; // (kirin)
 
 pub use kuna_boundaries::BoundaryReport;
 pub use kuna_seededentry::EntrySeed;
@@ -627,6 +628,7 @@ pub struct ConsoleProgram {
     raw_excluded_spans: Vec<(u64, u64)>,
     /// Original-to-synthetic section map for relocatable objects.
     object_sections: Vec<ObjectSectionLocation>,
+    kirin_object_externs: kuna_analysis::loadimage_object::kirin_object::ObjectExterns, // (kirin)
     /// A human-readable description of the loaded program (C++
     /// `conf->getDescription()`).
     description: String,
@@ -5478,6 +5480,7 @@ fn empty_program(
         pending_table_names: BTreeMap::new(),
         raw_excluded_spans: Vec::new(),
         object_sections: Vec::new(),
+        kirin_object_externs: Default::default(), // (kirin)
         description,
         container,
         image_metadata: None,
@@ -6618,6 +6621,7 @@ pub(crate) fn bootstrap_object(
 
     // readLoaderSymbols (the ELF FUNC symbols) BEFORE handing the loader off.
     let mut symbols = read_loader_symbols_generic(&loader, Some(&loader.func_symbol_records()));
+    let kirin_object_externs = loader.kirin_externs().clone(); // (kirin)
     let object_sections: Vec<ObjectSectionLocation> = loader
         .reloc_sections()
         .iter()
@@ -6790,6 +6794,7 @@ pub(crate) fn bootstrap_object(
     prog.record_loader_functions(&symbols, &split_parts);
     prog.symbols = SymbolStream::from_loader(symbols);
     prog.object_sections = object_sections;
+    prog.kirin_object_externs = kirin_object_externs; // (kirin)
     prog.image_metadata = Some(image_metadata);
     prog.selected_fileset_entry = selected_fileset_entry;
     // Stash the per-pass analysis facts + the code space for the gated commit

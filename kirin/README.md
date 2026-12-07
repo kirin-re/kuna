@@ -66,9 +66,13 @@ Listed in series order. The `(kirin)` hooks of each are in the files named.
    `printc.rs` and `kuna_srcmap.rs`. Each token of a call expression names the
    call instruction and the prototype the call is decompiled against.
 9. **Accessors.** `kuna-console/src/engine/kirin_program.rs` (new, a child of
-   `engine`) reads a loaded program's discovery entries and object sections. The
-   FLIRT `Image::kirin_from_view` in `kuna-analysis/src/analyzers/flirt/mod.rs`
-   builds an image from a loaded view.
+   `engine`) reads a loaded program's discovery entries, object sections and
+   object externals. `kuna-analysis/src/loadimage_object/kirin_object.rs` (new, a
+   child of `loadimage_object`) keeps the address the relocatable layout gave each
+   external symbol, with hooks in `loadimage_object.rs` (the load image's field)
+   and `engine.rs` (the loaded program's field). Kirin's engine reports them so
+   Kirin needs no copy of the layout. The FLIRT `Image::kirin_from_view` in
+   `kuna-analysis/src/analyzers/flirt/mod.rs` builds an image from a loaded view.
 10. **Observer.** `kuna-console/src/kirin_observer.rs` (new). An embedding program
     installs a per-thread `Observer` that is called before the load-time passes,
     for dynamic Symbols that seed each decompile, after each decompile, and on

@@ -153,17 +153,29 @@ const AARCH64_PADS: &[[u8; 4]] =
 
 impl<'a> Image<'a> {
     pub fn new(file: &'a object::File<'a>) -> Self {
-        let mut spans: Vec<(u64, &[u8])> = file
+        let spans: Vec<(u64, &[u8])> = file
             .sections()
             .filter(|s| s.address() != 0)
             .filter_map(|s| Some((s.address(), s.data().ok()?)))
-            .filter(|(_, d)| !d.is_empty())
             .collect();
+        Self::kirin_from_spans(spans, file.architecture(), file.is_little_endian()) // (kirin)
+    }
+
+    /// (kirin) The image of `view`'s regions, for an image without an object
+    /// file (a memory map).
+    pub fn kirin_from_view(view: &'a dyn crate::kuna_imageview::ImageView) -> Self {
+        let spans = view.regions().into_iter().map(|region| (region.address, region.bytes)).collect();
+        Self::kirin_from_spans(spans, view.architecture(), view.is_little_endian())
+    }
+
+    /// (kirin) The rest of [`Image::new`], shared with [`Image::kirin_from_view`].
+    fn kirin_from_spans(mut spans: Vec<(u64, &'a [u8])>, architecture: object::Architecture, little_endian: bool) -> Self {
+        spans.retain(|(_, d)| !d.is_empty());
         spans.sort_by_key(|&(a, _)| a);
-        let x86_fields = matches!(file.architecture(), object::Architecture::X86_64 | object::Architecture::I386);
-        let pads = match file.architecture() {
+        let x86_fields = matches!(architecture, object::Architecture::X86_64 | object::Architecture::I386);
+        let pads = match architecture {
             _ if x86_fields => X86_PADS,
-            object::Architecture::Aarch64 if file.is_little_endian() => AARCH64_PADS,
+            object::Architecture::Aarch64 if little_endian => AARCH64_PADS,
             _ => &[],
         };
         Image { spans, x86_fields, pads }
