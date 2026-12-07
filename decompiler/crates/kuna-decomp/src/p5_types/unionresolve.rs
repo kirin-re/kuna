@@ -66,6 +66,9 @@ use kuna_num::opcodes::OpCode;
 
 use crate::dtype::{Datatype, TypeFactory, type_metatype};
 
+#[path = "kirin_unionfacet.rs"]
+pub mod kirin_unionfacet; // (kirin)
+
 // =============================================================================
 // ResolvedUnion (unionresolve.hh:39-56, unionresolve.cc:25-98)
 // =============================================================================

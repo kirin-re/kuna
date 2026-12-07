@@ -1853,6 +1853,7 @@ impl Funcdata {
             .get(op)
             .and_then(|o| o.get_in(slot))
             .expect("insertPtrsubZero: missing input slot");
+        let kirin = crate::unionresolve::kirin_unionfacet::edge_hash(self, op, slot); // (kirin)
         let vn_size = self.vbank().get(vn).map(|v| v.get_size()).unwrap_or(1);
         let addr = self.obank().get(op).expect("insertPtrsubZero: stale op").get_addr().clone();
         let newop = self.new_op(2, addr);
@@ -1867,6 +1868,7 @@ impl Funcdata {
         let _ = self.op_set_input(newop, c, 1);
         let _ = self.op_set_input(op, vnout, slot);
         self.op_insert_before(newop, op);
+        crate::unionresolve::kirin_unionfacet::note_ptrsub(self, newop, op, slot, kirin); // (kirin)
         newop
     }
 
