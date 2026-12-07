@@ -248,6 +248,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "kirin-specs"
+version = "0.1.0"
+dependencies = [
+ "kuna-slacomp",
+]
+
+[[package]]
 name = "kuna-analysis"
 version = "0.1.0"
 dependencies = [
