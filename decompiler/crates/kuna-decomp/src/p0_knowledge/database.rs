@@ -4339,6 +4339,7 @@ impl Database {
         for sid in candidates {
             if self.symbols[sid].is_type_locked()
                 || (self.symbols[sid].is_name_locked() && self.symbols[sid].is_isolated())
+                || self.is_kirin_split(scope, sid) // (kirin)
             {
                 // Keep asserted identity; reset an unasserted recovered name.
                 if !self.symbols[sid].is_name_locked() && !self.symbols[sid].is_name_undefined() {
@@ -4376,7 +4377,8 @@ impl Database {
                     // Read before anything recomputes it: a refined type would
                     // clear the bit and hide the lock.
                     sym.is_size_type_locked(),
-                    sym.get_category() == symbol_category::EQUATE || (sym.is_name_locked() && sym.is_isolated()),
+                    sym.get_category() == symbol_category::EQUATE || (sym.is_name_locked() && sym.is_isolated())
+                        || self.is_kirin_split(scope, sid), // (kirin)
                 )
             };
             if !type_locked && !keep {
