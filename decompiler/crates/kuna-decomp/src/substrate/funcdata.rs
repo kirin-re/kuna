@@ -861,6 +861,7 @@ pub struct Funcdata {
     /// ([`crate::kuna_retpushedhalf::PushedRegisters`]).
     kuna_pushed_registers: crate::kuna_retpushedhalf::PushedRegisters,
     pub(crate) kuna_atomic_xadds: Vec<crate::p2_lift::kuna_atomicxadd::Instruction>,
+    pub(crate) kirin_index_origins: crate::p9_emit::kirin_indexequate::Origins, // (kirin)
 }
 
 /// Opaque handle for a jump-table (C++ `JumpTable *` slot in `jumpvec`).
@@ -1142,6 +1143,7 @@ impl Funcdata {
             kuna_elemptr_stated: std::collections::HashMap::new(),
             kuna_pushed_registers: crate::kuna_retpushedhalf::PushedRegisters::default(),
             kuna_atomic_xadds: Vec::new(),
+            kirin_index_origins: Default::default(), // (kirin)
         })
     }
 
@@ -5098,6 +5100,7 @@ impl Funcdata {
         self.kuna_atomic_xadds.clear();
         self.kuna_tailmerge_dropped.clear();
         self.kuna_tailmerge_calls.clear();
+        self.kirin_index_origins = Default::default(); // (kirin)
         self.ppc32_pic_calls.clear();
         self.kuna_noreturn_notes.clear();
         self.kuna_regnarrow_runs = 0;
@@ -6653,8 +6656,7 @@ impl Funcdata {
         {
             return Ok(());
         }
-        let (hash, addr) =
-            crate::dynamic::dynamic_unique_hash(vn, maxduplicates, self)?;
+        let (hash, addr) = match crate::p9_emit::kirin_indexequate::origin(self, vn) { Some(origin) => origin, None => crate::dynamic::dynamic_unique_hash(vn, maxduplicates, self)? }; // (kirin)
         if hash == 0 {
             return Err(KunaError::lowlevel("Unable to find unique hash for varnode"));
         }

@@ -91,6 +91,7 @@ pub mod kuna_castternary; // (kuna) a conditional arm keeps no cast the conditio
 pub mod kuna_selectarith; // (kuna) arithmetic over one comparison prints as the select it computes
 pub mod kuna_castwiden; // (kuna) a 64-bit widening C performs by itself keeps no cast
 pub mod kuna_castarith; // (kuna) pointer arithmetic stays in pointer terms
+pub mod kirin_indexequate; // (kirin)
 pub mod kuna_structdefs;
 pub mod kuna_namedglobals;
 pub mod kuna_globalref; // (kuna) a constant address used as a pointer prints as its global
