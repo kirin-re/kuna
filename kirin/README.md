@@ -1,0 +1,135 @@
+# Kuna for Kirin
+
+This repository is upstream Kuna (github.com/Noelo-Lab/kuna) plus a short series
+of patches that Kirin's engine needs. Kirin's engine (`engine/` in the Kirin
+repository) depends on it through git and owns everything that does not have to
+live inside Kuna's crates: its protocol, the token extras it reads from
+decompiles, signatures, load facts and memory maps.
+
+Keep the series small. Every line here is rebased onto each upstream release,
+so a feature goes into Kirin's engine unless it needs crate-private Kuna code.
+
+Remotes in a working clone:
+
+- `origin` is github.com/kirin-re/kuna.
+- `upstream` is Noelo-Lab. Push to it is disabled (`git remote set-url --push upstream DISABLED`).
+
+## Layout of the series
+
+- Branch `kirin` is an upstream release tag plus the fork's commits, never a merge.
+- Each commit is one feature. Its subject starts with `kirin:`.
+- New code goes in new files named `kirin_*` (or the crate `kirin-specs`). Upstream
+  files get only small hooks that call into them, each marked with a `(kirin)`
+  comment. `kirin/hooks.sh` lists every hook.
+- A `kirin_*` file that needs private items of an upstream module is declared as
+  that module's child (`engine/kirin_program.rs`, `raw_pcode/kirin_code.rs`), so
+  upstream items need no wider visibility.
+- `kirin/` holds this tooling. Upstream never touches it, so it cannot conflict.
+- Every published state of `kirin` is tagged `kirin-<upstream tag>.<n>`, such as
+  `kirin-v1.1016.1`. Kirin's `engine/Cargo.toml` pins one of these tags. A rebase
+  rewrites the branch, and the tag keeps the old commits fetchable for older Kirin
+  revisions.
+
+## The patches
+
+Listed in series order. The `(kirin)` hooks of each are in the files named.
+
+1. **kuna-cli is also a library.** `kuna-cli/Cargo.toml` adds `[lib] kuna_cli`
+   rooted at `src/main.rs`, sets `autobins = false`, and moves the `kuna` binary to
+   `src/bin/kuna.rs`. `main` becomes `pub fn main`.
+2. **Field owners in the token source map.** `kuna-decomp/src/p9_emit`:
+   `kirin_fieldowner.rs` (new), hooks in `printc.rs`, `prettyprint.rs`,
+   `kuna_srcmap.rs` and its tests. A field token's `field_ident` names the field
+   (byte offset in a structure, ordinal in a union) and its `type` the owning type.
+3. **Splits.** Ghidra's "Split Out As New Variable". `kuna-decomp/src/p0_knowledge`:
+   `kirin_splitsymbol.rs` (new), hooks in `database.rs` and `mod.rs`, plus
+   `CodeToken::varref` in `kuna_srcmap.rs`. A split's dynamic Symbol survives the
+   scope's restarts like a locked one.
+4. **Union facets.** Ghidra's "Force Union Field". `kuna-decomp/src/p5_types`:
+   `kirin_unionfacet.rs` (new, a child of `unionresolve`), hooks in
+   `coreaction_casts.rs` (notes each PTRSUB edge's hash before the insertion) and a
+   fix in `funcdata_union.rs` (`apply_union_facet` checks the widened edge). Also
+   `CodeToken::opref`.
+5. **Mach-O Rust demangling.** `kuna-analysis/src/analyzers/demangle`:
+   `kirin_macho_rust.rs` (new), hook in `mod.rs`. Mach-O symbols carry an extra `_`
+   before Rust v0 names.
+6. **Formats on array indexes.** `kuna-decomp/src/p9_emit/kirin_indexequate.rs`
+   (new), hooks in `kuna_castarith.rs` and `substrate/funcdata.rs`. A `format`
+   directive reaches an index that `castarith` rewrote.
+7. **Equates.** `format <addr> equate:<names>` names a constant (`READ|WRITE`,
+   `~EXEC`) and `char:ascii` prints a valid character literal.
+   `kuna-decomp/src/p9_emit/kirin_equate.rs` (new, a child of `printc`) prints
+   them, with hooks in `printc.rs` and `kuna_langgo.rs`.
+   `kuna-console/src/kirin_equate.rs` (new, a child of `kuna_constformat`) parses
+   the words, with hooks in `kuna_constformat.rs`.
+8. **Call sites.** `kuna-decomp/src/p9_emit/kirin_callsite.rs` (new), hooks in
+   `printc.rs` and `kuna_srcmap.rs`. Each token of a call expression names the
+   call instruction and the prototype the call is decompiled against.
+9. **Accessors.** `kuna-console/src/engine/kirin_program.rs` (new, a child of
+   `engine`) reads a loaded program's discovery entries and object sections. The
+   FLIRT `Image::kirin_from_view` in `kuna-analysis/src/analyzers/flirt/mod.rs`
+   builds an image from a loaded view.
+10. **Observer.** `kuna-console/src/kirin_observer.rs` (new). An embedding program
+    installs a per-thread `Observer` that is called before the load-time passes,
+    for dynamic Symbols that seed each decompile, after each decompile, and on
+    each verified token map. Hooks in `engine.rs` (`bootstrap_object`) and
+    `project.rs` (`decompile_pulled`). Kirin's types, splits, facets, constants
+    and call sites are computed through it, in Kirin's engine.
+11. **Library interface.** `kuna-cli/src/kirin.rs` (new) wraps the CLI's
+    crate-private loader, inventory and decompile driver.
+    `kuna-cli/src/disassemble/raw_pcode/kirin_code.rs` (new) keeps one program
+    loaded and lifts code windows exactly as `raw-pcode` does. Hooks:
+    `decompile_all.rs` loads a staged memory map in place of the binary and asks
+    for token maps; `main.rs` declares the module. `armember/kirin_members.rs` (new,
+    a child of `armember`) lists archive members under the selectors `--member`
+    takes. `Load::code_image` loads a program for windows through the same input
+    handling, archive members and memory maps included.
+12. **Embedded specs.** The crate `kirin-specs` compiles every `.slaspec` under
+    `specs/` in its build script and embeds the tree, so a git dependency needs no
+    `make specs`. `kuna_cli::kirin::unpack_specs` unpacks it through
+    `embedded_specs.rs` (one visibility hook).
+13. **Function ID.** `kuna-analysis/src/analyzers/fid/kirin_fid.rs` (new, a
+    child of `fid`) fingerprints a function with the flag its extent ends in a
+    terminal flow, and chooses the name a database gives a fingerprint, for both
+    database formats. Hooks in `fid/mod.rs`: `fingerprint_function`,
+    `fingerprint_raw_function` and the name choice in `match_listing` call into
+    it, so the FID pass and Kirin's engine share one definition, and an upstream
+    change to either conflicts here.
+
+Upstream candidates: 2, 3, 4, 5, 6 and 8 are general decompiler features with
+Ghidra equivalents, and the `funcdata_union.rs` fix in 4 is a bug fix. Each one
+upstream takes is a commit dropped from this series.
+
+## Moving to a new upstream release
+
+```sh
+kirin/rebase.sh latest          # or a tag: kirin/rebase.sh v1.1020
+kirin/check.sh --kirin ~/Projects/kirin
+kirin/publish.sh                # tags kirin-<tag>.<n> and pushes; needs approval
+```
+
+`check.sh --kirin` builds Kirin's engine from this working tree, uncommitted
+changes included, through Kirin's `agents/tools/engine --kuna`. No tag has to
+exist for it, so a series is tested before `publish.sh` tags it.
+
+`rebase.sh` keeps the old series as branch `kirin-on-<old tag>`, enables rerere so
+a resolution is replayed next time, and prints `git range-diff` so you can review
+how each patch moved.
+
+When a hook conflicts, the cause is almost always upstream editing the lines
+around it. Most conflicts are additive: upstream added a field, a statement or an
+import beside the hook. Keep both sides. When upstream rewrote the code a hook
+sits in, find the equivalent point in the new code from the patch descriptions
+above, and check the feature still works through Kirin's tests.
+
+A silent break is more likely than a conflict:
+
+- Upstream changes the signature of a crate-private item that `kirin.rs` or
+  `kirin_code.rs` wraps. That fails to compile in the fork, which is the intended
+  signal. Adapt the wrapper and keep its public signature if you can.
+- Upstream adds a path that bypasses a hook, such as a new place that prints field
+  names or a second decompile driver. The tests in Kirin's engine (`check.sh
+  --kirin`) decompile real binaries through the hooks and catch most of these.
+
+After `check.sh` passes, update the tag in Kirin's `engine/Cargo.toml` (see
+Kirin's `agents/docs/engine.md`) and run Kirin's checks.
