@@ -172,6 +172,18 @@ impl Load {
     }
 }
 
+/// Unpacks a compiled spec tree (the `kirin-specs` crate) into the per-user
+/// cache, as a release `kuna` unpacks the tree it embeds.
+///
+/// Returns the tree's root, which `KUNA_SPECS` should name.
+///
+/// # Errors
+///
+/// Returns why each cache location refused the tree.
+pub fn unpack_specs(id: &str, files: &[(&str, &[u8])]) -> Result<std::path::PathBuf, String> {
+    crate::embedded_specs::unpack_into_cache(id, files)
+}
+
 /// Parses assertion directives written as `kuna decompile --assert` takes them.
 ///
 /// # Errors

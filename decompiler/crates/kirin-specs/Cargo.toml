@@ -1,0 +1,17 @@
+# (kirin) The compiled SLEIGH tree, built from `specs/` when this crate builds,
+# so a git dependency on this repository carries specs without `make specs`.
+
+[package]
+name = "kirin-specs"
+description = "The compiled SLEIGH spec tree as embedded bytes, for Kirin's engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[build-dependencies]
+kuna-slacomp.workspace = true
+
+[lints]
+workspace = true

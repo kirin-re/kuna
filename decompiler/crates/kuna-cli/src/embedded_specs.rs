@@ -38,8 +38,9 @@ pub fn tree() -> Option<&'static Result<PathBuf, String>> {
 }
 
 /// Unpack into the first cache location that accepts the tree.
+// (kirin) Crate-visible for `kirin::unpack_specs`.
 #[cfg_attr(not(feature = "embed-specs"), allow(dead_code))]
-fn unpack_into_cache(id: &str, files: &[(&str, &[u8])]) -> Result<PathBuf, String> {
+pub(crate) fn unpack_into_cache(id: &str, files: &[(&str, &[u8])]) -> Result<PathBuf, String> {
     let mut failures = Vec::new();
     for base in cache_bases() {
         match unpack(&base, id, files) {
