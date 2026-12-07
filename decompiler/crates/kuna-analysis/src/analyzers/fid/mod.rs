@@ -48,18 +48,16 @@ pub mod kuna_fidapply;
 pub mod schema;
 pub mod skipper;
 mod kuna_fidstrict;
+pub mod kirin_fid; // (kirin)
 
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 
-use kuna_base::address::Address;
 use kuna_decomp::architecture::Architecture;
 
 use crate::pass::{AnalysisCtx, AnalysisOutput, AnalysisPass, FidMatch, Phase};
 use crate::fid::db::FidRecord;
 use crate::fid::kuna_fidapply::LoadedFid;
-use crate::fid::hash::{FidHashQuad, FidHasher, InsnFingerprint, NoRelocations};
-use crate::fid::skipper::{InstructionSkipper, X86InstructionSkipper};
+use crate::fid::hash::FidHashQuad; // (kirin) the hasher moved to `kirin_fid`
 use crate::listing::Listing;
 
 /// The environment variable naming the `.fid` fingerprint database to match
@@ -128,18 +126,12 @@ fn match_listing(
         let Ok(quad) = fingerprint(listing, arch, entry) else {
             continue;
         };
-        let records = db.find_by_full_hash(quad.full_hash);
-        let selection = match &db {
-            LoadedFid::Ghidra(_) => pick_ghidra_name(records, &quad),
-            _ => pick_unique_name(records).map(|name| {
-                (name, !arch.analysis_fid_strict || kuna_fidstrict::supports_rename(records, &quad))
-            }),
-        };
-        let Some((name, strict_evidence)) = selection else {
+        // (kirin) The choice is shared with Kirin's engine (`kirin_fid::select`).
+        let Some(selected) = kirin_fid::select(arch, &db, &quad) else {
             continue;
         };
-        let fact = FidMatch { addr: entry, name: name.to_owned(), by_signature: true };
-        if arch.analysis_fid_strict && !strict_evidence {
+        let fact = FidMatch { addr: entry, name: selected.name.to_owned(), by_signature: true };
+        if selected.vetoed {
             out.signature_vetoes.push(fact);
         } else {
             out.fid_names.push(fact);
@@ -166,7 +158,7 @@ pub fn fingerprint_function(
     arch: &Architecture,
     entry: u64,
 ) -> Result<FidHashQuad, &'static str> {
-    fingerprint(listing, arch, entry, extent::ExtentCoverage::Object(listing.exec_ranges()))
+    kirin_fid::fingerprint_function(listing, arch, entry).map(|f| f.hashes) // (kirin)
 }
 
 /// Fingerprint a raw function using its mapped byte range and the architecture's
@@ -176,48 +168,7 @@ pub fn fingerprint_raw_function(
     arch: &Architecture,
     entry: u64,
 ) -> Result<FidHashQuad, &'static str> {
-    let mapped_range = listing
-        .exec_ranges()
-        .iter()
-        .copied()
-        .find(|&(lo, hi)| lo <= entry && entry < hi)
-        .ok_or("extent_outside_image")?;
-    if !listing.is_instruction_start(entry) {
-        return Err("extent_decode_failed");
-    }
-    fingerprint(listing, arch, entry, extent::ExtentCoverage::Raw(mapped_range))
-}
-
-fn fingerprint(
-    listing: &Listing,
-    arch: &Architecture,
-    entry: u64,
-    coverage: extent::ExtentCoverage<'_>,
-) -> Result<FidHashQuad, &'static str> {
-    let space = arch.manage().get_default_code_space().ok_or("no_code_space")?;
-    let translate = arch.translate().as_sleigh().ok_or("unsupported_translator")?;
-    let scope = arch.translate().decode_context_scope().ok_or("unsupported_translator")?;
-    if arch.input_arm_isa_override {
-        let _ = scope.protect_variable(b"TMode");
-    }
-    let end = listing.next_function_after(entry).map(|f| f.entry);
-    let switches = std::cell::OnceCell::new();
-    let extent = extent::decode_extent(arch, translate, entry, end, coverage, space, &switches)?;
-    if extent.len() < hash::SHORT_HASH_CODE_UNIT_LENGTH as usize {
-        return Err("too_short");
-    }
-    let mut fps: Vec<InsnFingerprint> = Vec::with_capacity(extent.len());
-    for insn in &extent {
-        let addr = Address::new(Rc::clone(space), insn.addr);
-        let mask = translate.instruction_mask(&addr).map_err(|_| "mask_failed")?;
-        fps.push(build::fingerprint_from_mask(insn.addr, insn.len, insn.is_call, mask));
-    }
-    let skippers: Vec<Box<dyn InstructionSkipper>> = if arch.archid.starts_with("x86:") {
-        vec![Box::new(X86InstructionSkipper)]
-    } else {
-        vec![]
-    };
-    FidHasher::new(skippers).hash(&fps, &NoRelocations).ok_or("too_short")
+    kirin_fid::fingerprint_raw_function(listing, arch, entry).map(|f| f.hashes) // (kirin)
 }
 
 /// The native full-hash bucket must collapse to one distinct name.
