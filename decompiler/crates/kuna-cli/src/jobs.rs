@@ -2270,6 +2270,9 @@ mod tests {
                     var: Some(1),
                     decl: Some("local"),
                     type_text: Some("struct Pair".into()),
+                    field_ident: None, // (kirin)
+                    varref: None, // (kirin)
+                    opref: None, // (kirin)
                 }],
                 tokens_error: Some("pointer-argument casts are not in the token map".into()),
                 globals: vec![kuna_console::inspect::GlobalRef {
