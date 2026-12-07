@@ -1,4 +1,6 @@
 [package]
+# (kirin) Cargo would otherwise also build src/main.rs, the library root, as a binary.
+autobins = false
 autotests = false
 name = "kuna-cli"
 description = "kuna Rust port: the user-facing `kuna` CLI (decompile / test / catalog / specs)"
@@ -45,9 +47,16 @@ serde_json = { version = "1", features = ["preserve_order"] }
 [lints]
 workspace = true
 
+# (kirin) The crate is also a library, so that Kirin's engine can load and
+# decompile programs the way this CLI does (`src/kirin.rs`). `main.rs` stays the
+# root of the module tree, so upstream's module list needs no change.
+[lib]
+name = "kuna_cli"
+path = "src/main.rs"
+
 [[bin]]
 name = "kuna"
-path = "src/main.rs"
+path = "src/bin/kuna.rs"
 
 [[test]]
 name = "integration"
