@@ -1506,6 +1506,7 @@ pub(crate) fn decompile_entries(
         want_provenance: args.wants_provenance(),
         single_target: targets.len() == 1,
         want_pointer_arguments: pointer_arguments,
+        want_tokens: crate::kirin::tokens_wanted(), // (kirin)
         ..DecompileOptions::default()
     };
     prog.arch_mut().kuna_tail_callee_batch = tail_callees;
@@ -1884,7 +1885,9 @@ fn load_program_with_rust_profiles(
 
     let spec_roots = spec_roots(args.sleighpath.as_deref());
     let target = args.target.as_deref().unwrap_or("");
-    let prog = if args.raw_image && matches!(defaults, DriverDefaults::RawView) {
+    let prog = if let Some(loaded) = crate::kirin::staged_memory_map(&binary, &spec_roots) {
+        loaded // (kirin)
+    } else if args.raw_image && matches!(defaults, DriverDefaults::RawView) {
         Bootstrap::new(&spec_roots).target(target).arm_isa(args.isa)
             .raw_view(&binary, args.base.expect("raw parser requires --base"))
     } else if args.raw_image {
