@@ -82,7 +82,10 @@ Listed in series order. The `(kirin)` hooks of each are in the files named.
 11. **Library interface.** `kuna-cli/src/kirin.rs` (new) wraps the CLI's
     crate-private loader, inventory and decompile driver.
     `kuna-cli/src/disassemble/raw_pcode/kirin_code.rs` (new) keeps one program
-    loaded and lifts code windows exactly as `raw-pcode` does. Hooks:
+    loaded and lifts code windows with the walk of `raw-pcode` itself: the
+    hook in `raw_pcode.rs` (`render`) replaces the command's loop with
+    `kirin_code::walk`, so an upstream change to the loop conflicts here and
+    upstream's `raw-pcode` tests cover what Kirin's engine lifts. Hooks:
     `decompile_all.rs` loads a staged memory map in place of the binary and asks
     for token maps; `main.rs` declares the module. `armember/kirin_members.rs` (new,
     a child of `armember`) lists archive members under the selectors `--member`
