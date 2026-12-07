@@ -734,6 +734,7 @@ pub(crate) fn apply(data: &mut Funcdata, op: OpId, plan: &Plan) -> Option<()> {
     let index = data.new_constant(ptrsize, (plan.index as uintb) & mask);
     let _ = data.vn_update_type(index, index_type);
     let elem = data.new_constant(ptrsize, plan.elem as uintb);
+    crate::p9_emit::kirin_indexequate::replaced(data, op, plan.ptr_slot, index); // (kirin)
     data.op_set_all_input(op, &[base, index, elem]).ok()?;
     data.op_set_opcode_code(op, OpCode::CPUI_PTRADD);
     Some(())
