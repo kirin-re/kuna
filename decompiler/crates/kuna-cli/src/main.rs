@@ -26,6 +26,7 @@ mod image;
 mod interior;
 mod jobs;
 mod jsonfmt;
+pub mod kirin; // (kirin)
 mod kuna_allocrelease;
 mod kuna_svd;
 mod limits;

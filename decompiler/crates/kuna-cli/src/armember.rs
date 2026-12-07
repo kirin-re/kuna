@@ -18,6 +18,8 @@
 //! Members are not linked against each other: a call into another member
 //! stays an external reference, as it is in the `.o` on its own.
 
+pub(crate) mod kirin_members; // (kirin)
+
 use std::borrow::Cow;
 use std::cell::OnceCell;
 use std::collections::BTreeMap;
