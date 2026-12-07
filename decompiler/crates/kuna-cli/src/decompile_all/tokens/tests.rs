@@ -15,6 +15,9 @@ fn tok(line: usize, col: usize, kind: TokenKind, color: SyntaxHighlight, text: &
         var: None,
         decl: None,
         type_text: None,
+        field_ident: None, // (kirin)
+        varref: None, // (kirin)
+        opref: None, // (kirin)
     }
 }
 
