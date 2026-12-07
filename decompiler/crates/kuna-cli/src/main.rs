@@ -79,7 +79,8 @@ const COMMANDS: &[(&str, CommandHandler)] = &[
     ("rust-signatures", rust_signatures::run),
 ];
 
-fn main() -> ExitCode {
+// (kirin) Public, because the `kuna` binary (src/bin/kuna.rs) calls it from the library.
+pub fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().collect();
     if args.len() < 2 {
         usage();
