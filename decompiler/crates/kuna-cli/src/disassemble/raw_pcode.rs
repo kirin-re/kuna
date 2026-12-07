@@ -15,6 +15,7 @@
 //! instead of the straight line ([`flow`]).
 
 mod flow;
+pub(crate) mod kirin_code; // (kirin)
 
 use super::*;
 use kuna_console::engine::{ArmIsa, RawPcodeOp, RawPcodeVarnode};
@@ -298,47 +299,17 @@ fn render(args: &DisArgs) -> Result<Output, String> {
         window_is_caller_bounded(args),
         |prog, args, region| {
             require_mapped(args, prog, &region)?;
-            let mut notes = data_notes(prog, &region);
-            let limit = args.count.unwrap_or(if region.derived {
-                DERIVED_INSTRUCTION_CAP
-            } else {
-                usize::MAX
-            });
-            let stop = region.stop();
-            let (mut addr, mut listed) = (region.start, 0usize);
             let (mut text, mut rows) = (String::new(), Vec::new());
-            let mut failure = None;
-            while listed < limit && stop.is_none_or(|end| addr < end) {
-                let lifted = match lift(prog, &region, addr, stop) {
-                    Ok(lifted) => lifted,
-                    Err(message) => {
-                        failure = Some(message);
-                        break;
+            // (kirin) The walk is shared with Kirin's engine (`kirin_code::walk`).
+            let kirin_code::Walked { listed, end: addr, error: failure, stop, truncated, notes } =
+                kirin_code::walk(prog, &region, args.count, |_, _| false, |lifted| {
+                    if args.json {
+                        rows.push(dumps_indent2(&lifted.json(&region)));
+                    } else {
+                        text.push_str(&lifted.text(&region));
                     }
-                };
-                if args.json {
-                    rows.push(dumps_indent2(&lifted.json(&region)));
-                } else {
-                    text.push_str(&lifted.text(&region));
-                }
-                listed += 1;
-                addr = lifted.end();
-            }
-            let stop_reason = if failure.is_some() {
-                "decode_error"
-            } else if listed == limit && stop.is_none_or(|end| addr < end) {
-                "instruction_limit"
-            } else if cut_short_by_image(&region, args.count, listed, addr) {
-                notes.push(image_bound_note(prog, &region));
-                "mapped_end"
-            } else {
-                "range_end"
-            };
-            let truncated = match stop_reason {
-                "decode_error" => true,
-                "instruction_limit" => args.count.is_none(),
-                _ => false,
-            };
+                });
+            let stop_reason = stop.name();
             let address = region.address(addr);
             let text = if args.json {
                 let error = failure.as_ref().map_or(Json::Null, |message| {
