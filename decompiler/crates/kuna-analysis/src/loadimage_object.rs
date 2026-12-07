@@ -609,6 +609,7 @@ pub struct ObjectLoadImage {
     reloc_sections: Vec<crate::loader::reloc_object::RelocSectionInfo>,
     /// Relocatable-object function provenance. Empty for linked images.
     reloc_symbols: Vec<crate::loader::reloc_object::RelocSymbolInfo>,
+    kirin_externs: kirin_object::ObjectExterns, // (kirin)
     /// Defined data symbols (`STT_OBJECT`), in symbol-table order. See
     /// [`DataSym`]; surfaced through [`ObjectLoadImage::data_symbols`].
     datasyms: Vec<DataSym>,
@@ -1389,6 +1390,7 @@ impl ObjectLoadImage {
             func_split_parts,
             reloc_sections: Vec::new(),
             reloc_symbols: Vec::new(),
+            kirin_externs: Default::default(), // (kirin)
             data_exports: crate::loader::pe_iat::data_exports(&file)
                 .into_iter()
                 .chain(crate::loader::macho_stubs::data_exports(&file))
@@ -1444,6 +1446,7 @@ impl ObjectLoadImage {
         );
         let reloc_sections = layout.section_info.clone();
         let reloc_symbols = layout.symbol_info.clone();
+        let kirin_externs = kirin_object::externs(&layout); // (kirin)
 
         // (kuna `msvcfpconst`) MSVC spells each floating-point literal in the name
         // of the COMDAT that holds it, and COMDAT folding leaves that symbol
@@ -1599,6 +1602,7 @@ impl ObjectLoadImage {
             func_split_parts: Vec::new(),
             reloc_sections,
             reloc_symbols,
+            kirin_externs, // (kirin)
             data_exports: Vec::new(),
             data_objects,
             flash_objects: Vec::new(),
@@ -2636,6 +2640,8 @@ pub fn coff_language_ids() -> Vec<(String, Option<String>)> {
         ],
     )
 }
+
+pub mod kirin_object; // (kirin)
 
 #[cfg(test)]
 #[path = "../tests/fixtures/arm_aliases.rs"]
