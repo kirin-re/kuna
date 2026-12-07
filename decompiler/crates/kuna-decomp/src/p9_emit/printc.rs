@@ -70,6 +70,8 @@
 //! canonical).  The toggle state lives here; the emission that reads it is the
 //! W9 stub.
 
+#[path = "kirin_equate.rs"]
+pub mod kirin_equate; // (kirin)
 use kuna_base::address::{calc_mask, Address};
 use kuna_base::space::AddrSpace;
 use kuna_base::error::KunaResult;
@@ -2501,6 +2503,9 @@ impl PrintC {
             (&s != n).then_some(s)
         };
         match atom.tag {
+            TagType::Syntax if kirin_equate::is_constant(atom) && self.emit.emits_markup() => {
+                self.emit.tag_variable(&atom.name, to_emit_hl(atom.highlight), &markup) // (kirin)
+            }
             TagType::Syntax => self.emit.print(&atom.name, to_emit_hl(atom.highlight)),
             TagType::LiteralToken => {
                 self.emit.tag_variable(&atom.name, to_emit_hl(atom.highlight), &markup)
@@ -12450,20 +12455,14 @@ impl PrintC {
             // when present.  So: equate-Symbol format wins; otherwise the
             // read-facing type format (e.g. `force datatype octint4 oct` ->
             // `globaloct = 05555`).
+            if self.kirin_push_equate(fd, vn, op) {
+                return; // (kirin)
+            }
             let mut lit = self.integer_literal(fd, arch, vn, &ct);
             if let Some(unsigned) = self.widen_suffix(fd, arch, vn, op) {
                 lit.suffix_as_long(arch, unsigned);
             }
-            self.push_constant_ir_fmt_sign_flags(
-                off,
-                sz,
-                op,
-                lit.display_fmt,
-                lit.sign,
-                lit.force_unsigned,
-                lit.force_sized,
-                lit.size_suffix,
-            );
+            self.kirin_push_constant(vn, off, sz, op, &lit); // (kirin)
             return;
         }
         if let Some((name, data)) = arch.import_data.then(|| import_slot_address(fd, arch, vn, op)).flatten() {
