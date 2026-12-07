@@ -14,6 +14,7 @@ fn raw(line: usize, col: usize, text: &str, kind: TokenKind) -> EmitToken {
         in_var_decl: false,
         in_return_type: false,
         in_proto: false,
+        field_ident: None,
     }
 }
 
@@ -30,6 +31,7 @@ fn token(line: usize, col: usize, text: &str) -> CodeToken {
         var: None,
         decl: None,
         type_text: None,
+        field_ident: None,
     }
 }
 

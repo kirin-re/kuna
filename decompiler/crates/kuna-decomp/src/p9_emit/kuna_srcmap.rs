@@ -39,6 +39,9 @@ pub struct CodeToken {
     /// `local`, `param`, `return` or `function` inside a declaration.
     pub decl: Option<&'static str>,
     pub type_text: Option<String>,
+    /// (kirin) A field token's ident in the type `type_text` names: the byte
+    /// offset in a structure, the member ordinal in a union.
+    pub field_ident: Option<i64>,
 }
 
 /// One `v = K; checker(); return v;` rewrite the presentation pass made, in
@@ -195,6 +198,7 @@ pub fn resolve(
                 var,
                 decl,
                 type_text,
+                field_ident: t.field_ident.map(i64::from),
             })
         })
         .collect()
