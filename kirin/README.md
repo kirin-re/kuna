@@ -99,10 +99,13 @@ Listed in series order. The `(kirin)` hooks of each are in the files named.
     it, so the FID pass and Kirin's engine share one definition, and an upstream
     change to either conflicts here.
 
-14. **Demangled data names.** Hook in `kuna-analysis/src/loadimage_object.rs`
-    (`data_symbol_name`). ELF and COFF data symbols are demangled as function
-    symbols are, so decompiled code names a Rust static `ALLOCATOR`, not
-    `_RNvNtCs…9ALLOCATOR`.
+14. **Demangled data and Thumb names.** Hooks in
+    `kuna-analysis/src/loadimage_object.rs` (`data_symbol_name`) and
+    `kuna-analysis/src/loader/arm_markers.rs` (`scan_arm_markers`). ELF and COFF
+    data symbols, and the Thumb function symbols the ARM pass moves to their even
+    entry, are demangled as the loader's function symbols are. Decompiled code
+    then names a Rust static `ALLOCATOR`, not `_RNvNtCs…9ALLOCATOR`, and calls a
+    Thumb function by its demangled name.
 
 Upstream candidates: 2, 3, 4, 5, 6 and 8 are general decompiler features with
 Ghidra equivalents, and 14 and the `funcdata_union.rs` fix in 4 are bug fixes.
