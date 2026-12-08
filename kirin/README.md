@@ -107,8 +107,14 @@ Listed in series order. The `(kirin)` hooks of each are in the files named.
     then names a Rust static `ALLOCATOR`, not `_RNvNtCs…9ALLOCATOR`, and calls a
     Thumb function by its demangled name.
 
+15. **Locals in the incoming stack slots.** A fix in
+    `kuna-decomp/src/p6_variables/kuna_reglocals.rs` (`frame_object`). A local
+    whose stack instance lies outside every reported frame row, such as the
+    `argc` slot that `_start` pops into `rsi`, gets a `variables` row, so Kirin
+    can rename it.
+
 Upstream candidates: 2, 3, 4, 5, 6 and 8 are general decompiler features with
-Ghidra equivalents, and 14 and the `funcdata_union.rs` fix in 4 are bug fixes.
+Ghidra equivalents, and 14, 15 and the `funcdata_union.rs` fix in 4 are bug fixes.
 Each one upstream takes is a commit dropped from this series.
 
 ## Moving to a new upstream release

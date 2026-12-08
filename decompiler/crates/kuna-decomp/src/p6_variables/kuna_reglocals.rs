@@ -26,9 +26,14 @@ use crate::funcdata::Funcdata;
 use crate::infra::architecture::Architecture;
 use crate::printc::{DeclaredLocal, PrintC};
 
-/// Is `high` a frame object: bound to a stack Symbol, stack storage only (or
-/// none but the address constants of a frame object), or a stack instance
-/// inside a reported frame row?
+/// Is `high` a frame object: bound to a stack Symbol, a stack instance inside
+/// a reported frame row, or no storage but the address constants of a frame
+/// object?
+///
+/// (kirin) A stack instance outside every reported row is not a frame object.
+/// The frame rows end below the return address, so the incoming slot at offset
+/// 0 that `_start` pops into a register (`rsi | stack + 0x0`) would be on no
+/// surface.  [`stack_homes_only`] still drops a local whose homes are all stack.
 fn frame_object(
     fd: &Funcdata,
     high: HighVariableId,
@@ -44,14 +49,14 @@ fn frame_object(
             return true;
         }
     }
-    let mut off_stack = false;
+    let mut outside_rows = false;
     for i in 0..h.num_instances() {
         let Some(v) = fd.vbank().get(h.get_instance(i)) else { continue };
         if v.is_constant() {
             continue;
         }
         let Some(stack) = stack_space.filter(|_| in_stack(v.get_addr())) else {
-            off_stack = true;
+            outside_rows = true;
             continue;
         };
         let lo = crate::decompile_drive::signed_space_offset(stack, v.get_offset());
@@ -59,8 +64,9 @@ fn frame_object(
         if rows.iter().any(|&(a, b)| a < hi && lo < b) {
             return true;
         }
+        outside_rows = true;
     }
-    !off_stack
+    !outside_rows
 }
 
 /// Does every storage home the declaration's comment lists (`highs` are the
