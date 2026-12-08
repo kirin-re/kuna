@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Publishes branch kirin: tags HEAD kirin-<upstream tag>.<n> and pushes the branch
-# and the tag to origin. Kirin's engine/Cargo.toml then pins that tag.
+# and the tag to origin. Kirin's packages/kirin-engine/Cargo.toml then pins that tag.
 #
 #   kirin/publish.sh          shows what it would do
 #   kirin/publish.sh --yes    does it
@@ -27,4 +27,4 @@ echo "would push branch kirin (force-with-lease) and tag $tag to origin"
 git rev-parse -q --verify "refs/tags/$tag" >/dev/null || git tag -a "$tag" -m "Kuna $base for Kirin"
 git push --force-with-lease origin kirin
 git push origin "refs/tags/$tag"
-echo "published $tag. Pin it in Kirin's engine/Cargo.toml."
+echo "published $tag. Pin it in Kirin's packages/kirin-engine/Cargo.toml."

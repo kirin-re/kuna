@@ -712,7 +712,9 @@ fn data_symbol_name<'a>(sym: &impl object::ObjectSymbol<'a>, mode: NameChars) ->
     }
     // Defer identifier folding until all data names can be reserved together.
     let data_mode = if mode == NameChars::Ident { NameChars::Safe } else { mode };
-    Some(sanitize_symbol_name_bytes(&name, data_mode).into_owned())
+    // (kirin) Data names are demangled as function names are, so a Rust or C++ global
+    // is not printed under its `_R`/`_ZN` symbol.
+    Some(demangle_funcsym_name(name, data_mode))
 }
 
 /// (kuna `dynrelocs`) Store `value` into the `width`-byte slot at `vma`, in the
