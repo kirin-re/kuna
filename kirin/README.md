@@ -1,9 +1,9 @@
 # Kuna for Kirin
 
 This repository is upstream Kuna (github.com/Noelo-Lab/kuna) plus a short series
-of patches that Kirin's engine needs. Kirin's engine (`engine/` in the Kirin
-repository) depends on it through git and owns everything that does not have to
-live inside Kuna's crates: its protocol, the token extras it reads from
+of patches that Kirin's engine needs. Kirin's engine (`packages/kirin-engine` in
+the Kirin repository) depends on it through git and owns everything that does not
+have to live inside Kuna's crates: its protocol, the token extras it reads from
 decompiles, signatures, load facts and memory maps.
 
 Keep the series small. Every line here is rebased onto each upstream release,
@@ -26,9 +26,9 @@ Remotes in a working clone:
   upstream items need no wider visibility.
 - `kirin/` holds this tooling. Upstream never touches it, so it cannot conflict.
 - Every published state of `kirin` is tagged `kirin-<upstream tag>.<n>`, such as
-  `kirin-v1.1016.1`. Kirin's `engine/Cargo.toml` pins one of these tags. A rebase
-  rewrites the branch, and the tag keeps the old commits fetchable for older Kirin
-  revisions.
+  `kirin-v1.1016.1`. Kirin's `packages/kirin-engine/Cargo.toml` pins one of these
+  tags. A rebase rewrites the branch, and the tag keeps the old commits fetchable
+  for older Kirin revisions.
 
 ## The patches
 
@@ -103,9 +103,14 @@ Listed in series order. The `(kirin)` hooks of each are in the files named.
     it, so the FID pass and Kirin's engine share one definition, and an upstream
     change to either conflicts here.
 
+14. **Demangled data names.** Hook in `kuna-analysis/src/loadimage_object.rs`
+    (`data_symbol_name`). ELF and COFF data symbols are demangled as function
+    symbols are, so decompiled code names a Rust static `ALLOCATOR`, not
+    `_RNvNtCs…9ALLOCATOR`.
+
 Upstream candidates: 2, 3, 4, 5, 6 and 8 are general decompiler features with
-Ghidra equivalents, and the `funcdata_union.rs` fix in 4 is a bug fix. Each one
-upstream takes is a commit dropped from this series.
+Ghidra equivalents, and 14 and the `funcdata_union.rs` fix in 4 are bug fixes.
+Each one upstream takes is a commit dropped from this series.
 
 ## Moving to a new upstream release
 
@@ -138,5 +143,5 @@ A silent break is more likely than a conflict:
   names or a second decompile driver. The tests in Kirin's engine (`check.sh
   --kirin`) decompile real binaries through the hooks and catch most of these.
 
-After `check.sh` passes, update the tag in Kirin's `engine/Cargo.toml` (see
+After `check.sh` passes, update the tag in Kirin's `packages/kirin-engine/Cargo.toml` (see
 Kirin's `agents/docs/engine.md`) and run Kirin's checks.
