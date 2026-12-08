@@ -152,9 +152,13 @@ pub(crate) fn scan_arm_markers(file: &object::File) -> AnalysisOutput {
             // unnamed `.symtab` entry has no name to re-home (a NUL name is skipped
             // by the `is_empty` guard, exactly as Ghidra leaves an unnamed FUNC).
             if !name.is_empty() {
+                // (kirin) The re-homed name is demangled as the loader's function names
+                // are. Calls resolve at the even entry, so a raw name here is the one
+                // decompiled code prints for every Thumb callee.
+                let name = crate::demangle::demangle_name(name).unwrap_or_else(|| name.to_string());
                 out.symbols.push(SymFact {
                     addr: even,
-                    name: name.to_string(),
+                    name,
                     kind: SymKind::Function,
                 });
             }
@@ -195,6 +199,34 @@ mod tests {
             .filter(|p| p.addr == addr && p.var == TMODE)
             .map(|p| p.value)
             .collect()
+    }
+
+    /// (kirin) A Thumb function re-homed to its even entry keeps the demangled name the
+    /// loader gives it, not its mangled symbol.
+    #[test]
+    fn rehomed_thumb_functions_are_demangled() {
+        let mut obj = object::write::Object::new(
+            object::BinaryFormat::Elf,
+            object::Architecture::Arm,
+            object::Endianness::Little,
+        );
+        let text = obj.add_section(vec![], b".text".to_vec(), object::SectionKind::Text);
+        obj.append_section_data(text, &[0; 8], 2);
+        obj.add_symbol(object::write::Symbol {
+            name: b"_RNvCs1234_5basic4tick".to_vec(),
+            value: 0x5,
+            size: 2,
+            kind: SymbolKind::Text,
+            scope: object::SymbolScope::Linkage,
+            weak: false,
+            section: object::write::SymbolSection::Section(text),
+            flags: object::SymbolFlags::None,
+        });
+        let bytes = obj.write().expect("write synthetic ELF");
+        let file = object::File::parse(bytes.as_slice()).expect("parse");
+        let out = scan_arm_markers(&file);
+        let names: Vec<_> = out.symbols.iter().map(|s| (s.addr, s.name.as_str())).collect();
+        assert_eq!(names, [(0x4, "basic::tick")]);
     }
 
     #[test]
