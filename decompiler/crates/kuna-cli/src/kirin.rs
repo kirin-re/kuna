@@ -14,6 +14,10 @@ use kuna_console::engine::{ArmIsa, Bootstrap, ConsoleProgram, EntrySelector, Fun
 use kuna_console::project::FuncResult;
 
 use crate::decompile_all::{self, Args, DriverDefaults};
+use kuna_analysis::kuna_imageview::{ImageView, ObjectView};
+use kuna_analysis::listing::{kirin_xrefwalk, xrefs};
+
+pub use kuna_analysis::listing::xrefs::{Xref, XrefKind};
 
 pub use crate::armember::kirin_members::{list as archive_members, ArchiveMember};
 pub use crate::disassemble::raw_pcode::kirin_code::{CodeImage, Lifted, Stop, Walked, Window};
@@ -150,6 +154,22 @@ impl Load {
         Ok((prog, entries, error))
     }
 
+    /// Loads the program for the whole-program reference walk, as `kuna xrefs`
+    /// loads it.
+    ///
+    /// # Errors
+    ///
+    /// Returns the loader's message, or the parser's for an image that is
+    /// neither a memory map nor an object file.
+    pub fn reference_walk(&self) -> Result<ReferenceWalk, String> {
+        let prog = self.staged(|| decompile_all::load_program(&self.args, DriverDefaults::Query))?;
+        let object = match prog.image_view() {
+            Some(_) => None,
+            None => Some(crate::image::image_bytes_and_fileset(&self.args.binary, self.args.slice_pref())?.0),
+        };
+        Ok(ReferenceWalk { prog, object })
+    }
+
     /// Decompiles the function at `address` of `prog`, which this load built
     /// with [`Purpose::Decompile`], as `kuna decompile` does.
     ///
@@ -169,6 +189,44 @@ impl Load {
         let funcs = decompile_all::decompile_entries(prog, &self.args, targets, false, true);
         TOKENS.set(false);
         Ok(funcs)
+    }
+}
+
+/// A program loaded for the whole-program reference walk of `kuna xrefs`.
+pub struct ReferenceWalk {
+    prog: ConsoleProgram,
+    // The object file the walk reads, or `None` for a memory map, which the
+    // program itself views.
+    object: Option<Vec<u8>>,
+}
+
+impl ReferenceWalk {
+    /// Walks every function reachable from the program's entries and returns
+    /// every reference row, as `kuna xrefs` indexes them.
+    ///
+    /// `observer` receives each function's provisional rows as the walk
+    /// finishes it ([`kirin_xrefwalk`]).
+    ///
+    /// # Errors
+    ///
+    /// Returns the parser's message if the object file no longer parses.
+    pub fn run(self, observer: kirin_xrefwalk::Observer) -> Result<Vec<Xref>, String> {
+        let arch = self.prog.arch();
+        let entries: Vec<u64> =
+            self.prog.function_entries_canonical().iter().map(|entry| entry.addr.get_offset()).collect();
+        let patterns = arch.analysis_funcstart_patterns;
+        let walk = |view: &dyn ImageView| {
+            let seeds = xrefs::discovery_seeds_in(view, &entries, patterns);
+            kirin_xrefwalk::observed(observer, || xrefs::build_in(view, arch, arch.translate(), &seeds))
+        };
+        let index = match &self.object {
+            Some(bytes) => {
+                let file = kuna_analysis::loadimage_object::parse_object(bytes).map_err(|e| e.to_string())?;
+                walk(&ObjectView::new(&file))
+            }
+            None => walk(&self.prog.image_view().expect("a program without an object file is a memory map")),
+        };
+        Ok(index.refs_into(0..u64::MAX).cloned().collect())
     }
 }
 

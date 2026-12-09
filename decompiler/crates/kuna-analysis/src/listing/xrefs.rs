@@ -1367,6 +1367,7 @@ fn descend(
         if !walked.insert(entry) {
             continue;
         }
+        let filed = st.refs.len(); // (kirin)
         let entry_mode = walk_context.as_ref().and_then(|context| context.entry(entry));
         let mut insn_queue = VecDeque::from([(entry, entry_mode)]);
         let body_range = admitted.contains(&entry)
@@ -1874,6 +1875,7 @@ fn descend(
             }
             let _ = ctx;
         }
+        super::kirin_xrefwalk::walked(entry, &st.refs[filed..]); // (kirin)
     }
     // (kuna) `regcarry`: a carried reference holds only where nothing joined
     // the run that carried it, which the whole walk has to have been seen for.
