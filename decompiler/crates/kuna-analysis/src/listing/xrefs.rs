@@ -1259,6 +1259,7 @@ fn descend(
     let mut markers: Option<Vec<(u64, u8)>> = None;
 
     loop {
+        super::kirin_xrefwalk::prioritize(&mut func_queue); // (kirin)
         let mut interior: Option<Interior> = None;
         // Drain known entries first, then merge recovered roots and focus addresses
         // in address order. Earlier entries claim their full instruction spans
@@ -1585,6 +1586,7 @@ fn descend(
         if !walked.insert(entry) {
             continue;
         }
+        let filed = st.refs.len(); // (kirin)
         let resumed_mode = resumed.take();
         // An interior walk decodes in the mode its covering mapping symbol states.
         let entry_mode = match interior {
@@ -1796,6 +1798,7 @@ fn descend(
             if let Some(fall) = c.fall_through.filter(|_| !waiting.is_empty()) {
                 woken.extend(waiting.remove(&fall).into_iter().flatten());
             }
+            super::kirin_xrefwalk::decoded(vma, len, mode); // (kirin)
             if let Some(flow) = st.flow.as_mut() {
                 flow.insns.push((vma, len, c.fall_through.is_some()));
                 flow.jumps.extend(c.branches().iter().map(|&to| (vma, to)));
@@ -2173,6 +2176,7 @@ fn descend(
             }
             let _ = ctx;
         }
+        super::kirin_xrefwalk::walked(entry, &st.refs[filed..]); // (kirin)
     }
     // (kuna) `regcarry`: a carried reference holds only where nothing joined
     // the run that carried it, which the whole walk has to have been seen for.
@@ -2638,6 +2642,7 @@ impl State {
                 truncated: over || (stated.is_none() && cases.len() >= max_entries),
             });
         }
+        super::kirin_xrefwalk::table(vma, cases); // (kirin)
         if let Some(flow) = self.flow.as_mut() {
             flow.jumps.extend(cases.iter().map(|&to| (vma, to)));
         }
