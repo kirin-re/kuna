@@ -50,22 +50,19 @@ Listed in series order. The `(kirin)` hooks of each are in the files named.
    `coreaction_casts.rs` (notes each PTRSUB edge's hash before the insertion) and a
    fix in `funcdata_union.rs` (`apply_union_facet` checks the widened edge). Also
    `CodeToken::opref`.
-5. **Mach-O Rust demangling.** `kuna-analysis/src/analyzers/demangle`:
-   `kirin_macho_rust.rs` (new), hook in `mod.rs`. Mach-O symbols carry an extra `_`
-   before Rust v0 names.
-6. **Formats on array indexes.** `kuna-decomp/src/p9_emit/kirin_indexequate.rs`
+5. **Formats on array indexes.** `kuna-decomp/src/p9_emit/kirin_indexequate.rs`
    (new), hooks in `kuna_castarith.rs` and `substrate/funcdata.rs`. A `format`
    directive reaches an index that `castarith` rewrote.
-7. **Equates.** `format <addr> equate:<names>` names a constant (`READ|WRITE`,
+6. **Equates.** `format <addr> equate:<names>` names a constant (`READ|WRITE`,
    `~EXEC`) and `char:ascii` prints a valid character literal.
    `kuna-decomp/src/p9_emit/kirin_equate.rs` (new, a child of `printc`) prints
    them, with hooks in `printc.rs` and `kuna_langgo.rs`.
    `kuna-console/src/kirin_equate.rs` (new, a child of `kuna_constformat`) parses
    the words, with hooks in `kuna_constformat.rs`.
-8. **Call sites.** `kuna-decomp/src/p9_emit/kirin_callsite.rs` (new), hooks in
+7. **Call sites.** `kuna-decomp/src/p9_emit/kirin_callsite.rs` (new), hooks in
    `printc.rs` and `kuna_srcmap.rs`. Each token of a call expression names the
    call instruction and the prototype the call is decompiled against.
-9. **Accessors.** `kuna-console/src/engine/kirin_program.rs` (new, a child of
+8. **Accessors.** `kuna-console/src/engine/kirin_program.rs` (new, a child of
    `engine`) reads a loaded program's discovery entries, object sections and
    object externals. `kuna-analysis/src/loadimage_object/kirin_object.rs` (new, a
    child of `loadimage_object`) keeps the address the relocatable layout gave each
@@ -73,13 +70,13 @@ Listed in series order. The `(kirin)` hooks of each are in the files named.
    and `engine.rs` (the loaded program's field). Kirin's engine reports them so
    Kirin needs no copy of the layout. The FLIRT `Image::kirin_from_view` in
    `kuna-analysis/src/analyzers/flirt/mod.rs` builds an image from a loaded view.
-10. **Observer.** `kuna-console/src/kirin_observer.rs` (new). An embedding program
+9. **Observer.** `kuna-console/src/kirin_observer.rs` (new). An embedding program
     installs a per-thread `Observer` that is called before the load-time passes,
     for dynamic Symbols that seed each decompile, after each decompile, and on
     each verified token map. Hooks in `engine.rs` (`bootstrap_object`) and
     `project.rs` (`decompile_pulled`). Kirin's types, splits, facets, constants
     and call sites are computed through it, in Kirin's engine.
-11. **Library interface.** `kuna-cli/src/kirin.rs` (new) wraps the CLI's
+10. **Library interface.** `kuna-cli/src/kirin.rs` (new) wraps the CLI's
     crate-private loader, inventory and decompile driver.
     `kuna-cli/src/disassemble/raw_pcode/kirin_code.rs` (new) keeps one program
     loaded and lifts code windows with the walk of `raw-pcode` itself: the
@@ -91,11 +88,11 @@ Listed in series order. The `(kirin)` hooks of each are in the files named.
     a child of `armember`) lists archive members under the selectors `--member`
     takes. `Load::code_image` loads a program for windows through the same input
     handling, archive members and memory maps included.
-12. **Embedded specs.** The crate `kirin-specs` compiles every `.slaspec` under
+11. **Embedded specs.** The crate `kirin-specs` compiles every `.slaspec` under
     `specs/` in its build script and embeds the tree, so a git dependency needs no
     `make specs`. `kuna_cli::kirin::unpack_specs` unpacks it through
     `embedded_specs.rs` (one visibility hook).
-13. **Function ID.** `kuna-analysis/src/analyzers/fid/kirin_fid.rs` (new, a
+12. **Function ID.** `kuna-analysis/src/analyzers/fid/kirin_fid.rs` (new, a
     child of `fid`) fingerprints a function with the flag its extent ends in a
     terminal flow, and chooses the name a database gives a fingerprint, for both
     database formats. Hooks in `fid/mod.rs`: `fingerprint_function`,
@@ -103,22 +100,30 @@ Listed in series order. The `(kirin)` hooks of each are in the files named.
     it, so the FID pass and Kirin's engine share one definition, and an upstream
     change to either conflicts here.
 
-14. **Demangled data and Thumb names.** Hooks in
-    `kuna-analysis/src/loadimage_object.rs` (`data_symbol_name`) and
-    `kuna-analysis/src/loader/arm_markers.rs` (`scan_arm_markers`). ELF and COFF
-    data symbols, and the Thumb function symbols the ARM pass moves to their even
-    entry, are demangled as the loader's function symbols are. Decompiled code
-    then names a Rust static `ALLOCATOR`, not `_RNvNtCs…9ALLOCATOR`, and calls a
-    Thumb function by its demangled name.
+13. **Demangled Thumb names.** Hook in `kuna-analysis/src/loader/arm_markers.rs`
+    (`scan_arm_markers`). The Thumb function symbols the ARM pass moves to their
+    even entry are demangled as the loader's other function symbols are, so
+    decompiled code calls a Thumb function by its demangled name.
 
-15. **Locals in the incoming stack slots.** A fix in
+14. **Locals in the incoming stack slots.** A fix in
     `kuna-decomp/src/p6_variables/kuna_reglocals.rs` (`frame_object`). A local
     whose stack instance lies outside every reported frame row, such as the
     `argc` slot that `_start` pops into `rsi`, gets a `variables` row, so Kirin
     can rename it.
 
-Upstream candidates: 2, 3, 4, 5, 6 and 8 are general decompiler features with
-Ghidra equivalents, and 14, 15 and the `funcdata_union.rs` fix in 4 are bug fixes.
+15. **Reference walk.** `kuna-analysis/src/listing/kirin_xrefwalk.rs` (new)
+    reports the rows the reference walk files for each function as it finishes
+    it, to a per-thread observer. Two hooks in `listing/xrefs.rs` (`descend`)
+    mark where a function's rows start and report them at the end of its body,
+    and `listing/mod.rs` declares the module. `kuna_cli::kirin::Load::reference_walk`
+    loads and seeds a program as `kuna xrefs` does, object files and memory maps
+    alike, so Kirin's engine streams the whole-program reference index while the
+    walk runs.
+
+Upstream candidates: 2, 3, 4, 5 and 7 are general decompiler features with
+Ghidra equivalents, and 13 and 14 are bug fixes. The `funcdata_union.rs` change
+in 4 goes with 4: upstream checks a facet before widening its type, as Ghidra
+does, and only the pre-`PTRSUB` anchor of 4 maps a facet twice.
 Each one upstream takes is a commit dropped from this series.
 
 ## Moving to a new upstream release

@@ -26,7 +26,6 @@ step() { printf '\n=== %s\n' "$*"; }
 step "build";            make binaries specs
 step "fork tests"
 (cd decompiler && cargo test -q -p kuna-decomp --lib kuna_srcmap)
-(cd decompiler && cargo test -q -p kuna-analysis --lib kirin_macho_rust)
 (cd decompiler && cargo build -q -p kirin-specs)
 step "make test";        make test
 step "make test-stages"; make test-stages

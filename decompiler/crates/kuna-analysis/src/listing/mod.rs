@@ -81,6 +81,7 @@ pub mod walk;
 // (kuna) The read-only cross-reference query behind `kuna xrefs` -- a consumer of
 // the same decode this tier performs, not a pass; nothing commits its output.
 pub mod xrefs;
+pub mod kirin_xrefwalk; // (kirin)
 
 pub use kuna_pdecode::WalkPlan;
 
