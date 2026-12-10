@@ -68,7 +68,11 @@ fn check(binary: &str, language: Option<&str>) -> usize {
             .collect();
         for t in &detail.tokens {
             if let Some(i) = t.var {
-                assert_eq!(m.variables[i].name, t.text, "{at}: token var index");
+                // (kirin) A parameter row keeps its storage name (`param_1`) while the
+                // code prints another (`a0`), and `kirin_paramname` resolves `t.var` to it.
+                if !m.variables[i].is_param {
+                    assert_eq!(m.variables[i].name, t.text, "{at}: token var index");
+                }
             }
             if matches!(t.kind, TokenKind::Comment | TokenKind::Label) {
                 continue;
