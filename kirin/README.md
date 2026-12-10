@@ -116,8 +116,14 @@ Listed in series order. The `(kirin)` hooks of each are in the files named.
     alike, so Kirin's engine streams the whole-program reference index while the
     walk runs.
 
+16. **Parameter tokens.** `kuna-decomp/src/p9_emit/kirin_paramname.rs` (new),
+    hooks in `kuna_srcmap.rs` (`resolve`) and `mod.rs`. A parameter row keeps its
+    storage name (`param_1`) while the code prints another (`a0`), so the token
+    map matches a parameter token against the name its prototype prints. Every
+    use of a parameter then names its `variables` row.
+
 Upstream candidates: 2, 3, 4, 5 and 7 are general decompiler features with
-Ghidra equivalents, and 13 and 14 are bug fixes. The `funcdata_union.rs` change
+Ghidra equivalents, and 13, 14 and 16 are bug fixes. The `funcdata_union.rs` change
 in 4 goes with 4: upstream checks a facet before widening its type, as Ghidra
 does, and only the pre-`PTRSUB` anchor of 4 maps a facet twice.
 Each one upstream takes is a commit dropped from this series.
