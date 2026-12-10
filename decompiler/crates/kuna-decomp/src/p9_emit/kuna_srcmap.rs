@@ -139,11 +139,12 @@ pub fn resolve(
             by_ref.entry(r).or_insert(i);
         }
     }
+    let printed = super::kirin_paramname::printed(raw); // (kirin)
     let unique_name = |text: &str, params_only: bool| {
         let mut hits = variables
             .iter()
             .enumerate()
-            .filter(|(_, v)| v.name == text && (v.is_param || !params_only));
+            .filter(|(_, v)| super::kirin_paramname::spells(v, &printed, text) && (v.is_param || !params_only)); // (kirin)
         match (hits.next(), hits.next()) {
             (Some((i, _)), None) => Some(i),
             _ => None,
@@ -158,7 +159,7 @@ pub fn resolve(
                 TokenKind::Variable => t
                     .varref
                     .and_then(|r| by_ref.get(&r).copied())
-                    .filter(|&i| variables[i].name == t.text)
+                    .filter(|&i| super::kirin_paramname::spells(&variables[i], &printed, &t.text)) // (kirin)
                     .or_else(|| {
                         matches!(t.color, SyntaxHighlight::VarColor | SyntaxHighlight::ParamColor)
                             .then(|| unique_name(&t.text, t.in_proto && !t.in_return_type))
