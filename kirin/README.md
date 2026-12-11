@@ -122,15 +122,15 @@ Listed in series order. The `(kirin)` hooks of each are in the files named.
     map matches a parameter token against the name its prototype prints. Every
     use of a parameter then names its `variables` row.
 
-16. **A32 compact switch tables.** `listing/kuna_switchtable.rs` folds the byte
-    and halfword offset tables GCC emits at `-Os` in ARM state
-    (`ldrb r0,[r3,r0]; add pc,pc,r0,lsl #2`), and `kuna_a32switch.rs`
-    (`A32Tables::compact_targets`) reads them for the Listing walk. Specified in
-    `docs/spec/01-program-prep.md`, with the `a32compact_arm_le32` fixture.
+16. **Decompiler output without patching.** In `p9_emit/printc.rs`, a comment
+    prints each line of its text on a line of its own, at the comment's indent, as
+    upstream Ghidra does. Line mappings and tokens after a multi-line comment then
+    count its lines. The print
+    option `struct_defs_records_only` leaves out the `structdefs` preamble while
+    the types are still reported as records.
 
 Upstream candidates: 2, 3, 4, 5 and 7 are general decompiler features with
-Ghidra equivalents, and 13 and 15 are bug fixes, and 16 is written upstream-style
-on a branch off its upstream tag. The `funcdata_union.rs` change
+Ghidra equivalents, and 13 and 15 are bug fixes. The `funcdata_union.rs` change
 in 4 goes with 4: upstream checks a facet before widening its type, as Ghidra
 does, and only the pre-`PTRSUB` anchor of 4 maps a facet twice.
 Each one upstream takes is a commit dropped from this series.
