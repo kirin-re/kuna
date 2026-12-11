@@ -7,6 +7,10 @@
 //! The index the walk returns is the complete answer for the rows.
 //!
 //! Another thread can ask for entries to be walked next through [`Requests`].
+//!
+//! The walk also counts memory that the image does not map but the caller
+//! declares, such as the peripheral registers of an SVD file, as mapped, so an
+//! access to it is a reference.
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -61,22 +65,36 @@ thread_local! {
     static OBSERVER: RefCell<Option<Observer>> = const { RefCell::new(None) };
     static PENDING: RefCell<Option<Pending>> = const { RefCell::new(None) };
     static REQUESTS: RefCell<Option<Requests>> = const { RefCell::new(None) };
+    static DECLARED: RefCell<Vec<(u64, u64)>> = const { RefCell::new(Vec::new()) };
 }
 
 /// Runs `walk` with `observer` called after each function the walk finishes, and
 /// once more after the walk ends with what was read after the last function.
 ///
 /// Before each function the walk takes up the entries asked for in `requests`.
-pub fn observed<T>(observer: Observer, requests: Requests, walk: impl FnOnce() -> T) -> T {
+/// The `[start, end)` ranges in `declared` count as mapped memory.
+pub fn observed<T>(
+    observer: Observer,
+    requests: Requests,
+    declared: Vec<(u64, u64)>,
+    walk: impl FnOnce() -> T,
+) -> T {
     OBSERVER.with_borrow_mut(|installed| *installed = Some(observer));
     PENDING.with_borrow_mut(|pending| *pending = Some(Pending::default()));
     REQUESTS.with_borrow_mut(|installed| *installed = Some(requests));
+    DECLARED.with_borrow_mut(|installed| *installed = declared);
     let walked = walk();
     report(None, &[]);
+    DECLARED.with_borrow_mut(Vec::clear);
     REQUESTS.with_borrow_mut(|installed| *installed = None);
     PENDING.with_borrow_mut(|pending| *pending = None);
     OBSERVER.with_borrow_mut(|installed| *installed = None);
     walked
+}
+
+/// Returns the memory ranges the caller declared mapped, as `[start, end)` pairs.
+pub(super) fn declared() -> Vec<(u64, u64)> {
+    DECLARED.with_borrow(Clone::clone)
 }
 
 /// Moves each requested entry that waits in `queue` to its front.
