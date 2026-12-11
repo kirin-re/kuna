@@ -208,18 +208,27 @@ impl ReferenceWalk {
     /// `observer` receives each function's provisional rows, decoded
     /// instructions and jump tables as the walk finishes it ([`kirin_xrefwalk`]).
     /// Before each function the walk takes up the entries asked for in `requests`.
+    /// Accesses to the `[start, end)` ranges in `declared`, such as peripheral
+    /// registers outside the image, are references as accesses to the image are.
     ///
     /// # Errors
     ///
     /// Returns the parser's message if the object file no longer parses.
-    pub fn run(self, observer: kirin_xrefwalk::Observer, requests: WalkRequests) -> Result<Vec<Xref>, String> {
+    pub fn run(
+        self,
+        observer: kirin_xrefwalk::Observer,
+        requests: WalkRequests,
+        declared: Vec<(u64, u64)>,
+    ) -> Result<Vec<Xref>, String> {
         let arch = self.prog.arch();
         let entries: Vec<u64> =
             self.prog.function_entries_canonical().iter().map(|entry| entry.addr.get_offset()).collect();
         let patterns = arch.analysis_funcstart_patterns;
         let walk = |view: &dyn ImageView| {
             let seeds = xrefs::discovery_seeds_in(view, &entries, patterns);
-            kirin_xrefwalk::observed(observer, requests, || xrefs::build_in(view, arch, arch.translate(), &seeds))
+            kirin_xrefwalk::observed(observer, requests, declared, || {
+                xrefs::build_in(view, arch, arch.translate(), &seeds)
+            })
         };
         let index = match &self.object {
             Some(bytes) => {
