@@ -134,6 +134,13 @@ Listed in series order. The `(kirin)` hooks of each are in the files named.
     (`A32Tables::compact_targets`) reads them for the Listing walk. Specified in
     `docs/spec/01-program-prep.md`, with the `a32compact_arm_le32` fixture.
 
+18. **Decompiler output without patching.** In `p9_emit/printc.rs`, a comment
+    prints each line of its text on a line of its own, at the comment's indent, as
+    upstream Ghidra does. Line mappings and tokens after a multi-line comment then
+    count its lines. The print
+    option `struct_defs_records_only` leaves out the `structdefs` preamble while
+    the types are still reported as records.
+
 Upstream candidates: 2, 3, 4, 5 and 7 are general decompiler features with
 Ghidra equivalents, 13, 14 and 16 are bug fixes, and 17 is written upstream-style
 on a branch off its upstream tag. The `funcdata_union.rs` change
