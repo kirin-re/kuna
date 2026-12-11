@@ -925,7 +925,13 @@ fn descend(
     let sections_are_runtime = !exec.is_empty() && seeds.iter().any(|&s| in_range(&exec_set, s));
     let stub_sites: HashSet<u64> =
         arch.loader_transfer_sites.iter().map(Address::get_offset).collect();
-    let mapped = if sections_are_runtime { range_union(crate::kuna_imageview::mapped_ranges(view)) } else { Vec::new() };
+    let mapped = if sections_are_runtime {
+        let mut mapped = crate::kuna_imageview::mapped_ranges(view);
+        mapped.extend(super::kirin_xrefwalk::declared()); // (kirin)
+        range_union(mapped)
+    } else {
+        Vec::new()
+    };
 
     // Paint the decode-mode context (ARM `TMode` / MIPS `ISA_MODE`) before the
     // first decode, exactly as the Listing walk does — without it a Thumb
