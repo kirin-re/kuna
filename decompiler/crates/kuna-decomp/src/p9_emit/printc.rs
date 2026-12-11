@@ -477,6 +477,9 @@ pub struct PrintCOptions {
     pub struct_defs: bool,
     /// A project header carries the definitions omitted from each body.
     pub header_carries_types: bool,
+    /// (kirin) The caller takes the `structdefs` definitions as records, so the
+    /// preamble is not printed above the function.
+    pub struct_defs_records_only: bool,
     /// (kuna) A pointer-typed constant that addresses program data prints as
     /// `&dat_<addr>` rather than `(T *)0x<addr>` (`option globalref`).  See
     /// [`crate::kuna_globalref`].
@@ -532,6 +535,7 @@ impl PrintCOptions {
             bytearray_c: false,
             partial_access: true, // (kuna) `option partialaccess off` restores `name._<off>_<size>_`
             header_carries_types: false,
+            struct_defs_records_only: false, // (kirin)
             struct_defs: false,      // (kuna) no upstream equivalent; opt-in
             global_ref: crate::kuna_globalref::GlobalRefMode::Views, // (kuna) no upstream equivalent
             chain_assoc: crate::kuna_chainassoc::ChainAssoc::Flat, // (kuna) option chainassoc
@@ -3240,7 +3244,7 @@ impl PrintC {
     /// `Varnode`/`PcodeOp` to bind markup to, so there is nothing for the
     /// markup back-end to reference beyond the line itself.
     fn emit_type_definition_preamble(&mut self, fd: &Funcdata) {
-        if !self.options.struct_defs {
+        if !self.options.struct_defs || self.options.struct_defs_records_only {
             return;
         }
         // (kuna outlang) The renderer is C by contract -- it builds a `.h` --
@@ -4952,14 +4956,22 @@ impl PrintC {
             Some(s) => (std::rc::Rc::clone(s), addr.get_offset()),
             None => return,
         };
-        self.emit.tag_line_indent(indent);
+        // (kirin) Each line of the text is a line of the output, as upstream
+        // `emitLineComment` breaks at a newline, so the line numbers of
+        // everything after the comment count its lines. Each line starts at
+        // the comment's indent.
         let body = String::from_utf8_lossy(text);
-        self.emit.tag_comment(
-            &format!("/* {body} */"),
-            SyntaxHighlight::CommentColor,
-            &space,
-            off,
-        );
+        let lines: Vec<&str> = body.split('\n').collect();
+        let last = lines.len() - 1;
+        for (index, line) in lines.into_iter().enumerate() {
+            self.emit.tag_line_indent(indent);
+            let open = if index == 0 { "/* " } else { "" };
+            let close = if index == last { " */" } else { "" };
+            let piece = format!("{open}{line}{close}");
+            if !piece.is_empty() {
+                self.emit.tag_comment(&piece, SyntaxHighlight::CommentColor, &space, off);
+            }
+        }
     }
 
     /// C++ `PrintC::emitCommentBlockTree` (printc.cc:3404): emit any comments
