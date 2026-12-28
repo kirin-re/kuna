@@ -57,14 +57,14 @@ pub mod kirin_fid; // (kirin)
 
 use std::path::{Path, PathBuf};
 
-use kuna_base::address::Address;
 use kuna_sleigh::loadimage::ImageBytes;
 use kuna_decomp::architecture::Architecture;
 
 use crate::pass::{AnalysisCtx, AnalysisOutput, AnalysisPass, FidMatch, Phase};
 use crate::fid::db::FidRecord;
 use crate::fid::kuna_fidapply::LoadedFid;
-use crate::fid::hash::FidHashQuad; // (kirin) the hasher moved to `kirin_fid`
+use crate::fid::hash::{FidHashQuad, InsnFingerprint}; // (kirin) the hasher moved to `kirin_fid`
+use crate::fid::skipper::{InstructionSkipper, X86InstructionSkipper};
 use crate::listing::Listing;
 
 /// The environment variable naming the `.fid` fingerprint database to match
