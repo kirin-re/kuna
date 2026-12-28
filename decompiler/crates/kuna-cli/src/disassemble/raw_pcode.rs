@@ -137,6 +137,7 @@ struct Lift {
     bytes: Vec<u8>,
     mnemonic: String,
     operands: String,
+    pieces: Vec<kuna_console::engine::OperandPiece>, // (kirin)
     ops: Vec<RawPcodeOp>,
 }
 
@@ -179,9 +180,9 @@ fn lift(prog: &ConsoleProgram, region: &Region, addr: u64, stop: Option<u64>) ->
             "instruction at 0x{address:x} crosses the requested or mapped boundary"
         ));
     }
-    let (_, mnemonic, operands) = prog
-        .disassemble_at(addr)
-        .map_err(|e| format!("cannot disassemble 0x{address:x}: {e}"))?;
+    let structured = prog
+        .disassemble_structured_at(addr)
+        .map_err(|e| format!("cannot disassemble 0x{address:x}: {e}"))?; // (kirin)
     let bytes = prog
         .read_bytes(addr, size as usize)
         .ok_or_else(|| format!("cannot read instruction bytes at 0x{address:x}"))?;
@@ -189,8 +190,9 @@ fn lift(prog: &ConsoleProgram, region: &Region, addr: u64, stop: Option<u64>) ->
         addr,
         size,
         bytes,
-        mnemonic,
-        operands,
+        mnemonic: structured.mnemonic,
+        operands: structured.body,
+        pieces: structured.pieces, // (kirin)
         ops,
     })
 }

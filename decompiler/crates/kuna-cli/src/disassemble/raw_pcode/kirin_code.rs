@@ -103,6 +103,7 @@ impl Window {
                 bytes: lift.bytes,
                 mnemonic: lift.mnemonic,
                 operands: lift.operands,
+                pieces: lift.pieces,
                 ops: lift.ops,
             })
         })
@@ -217,5 +218,6 @@ pub struct Lifted {
     pub bytes: Vec<u8>,
     pub mnemonic: String,
     pub operands: String,
+    pub pieces: Vec<kuna_console::engine::OperandPiece>,
     pub ops: Vec<RawPcodeOp>,
 }
