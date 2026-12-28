@@ -6496,8 +6496,6 @@ pub(crate) fn bootstrap_object(
     // ranges while the image is still in hand. Load-bearing for string rendering
     // (the printer's push_ptr_char_constant_ir gates a string literal on
     // is_read_only at the constant's address).
-    let readonly_ranges = loader_readonly_ranges(&loader, sleigh.base().unwrap().manage());
-
     // Run the program-prep analysis passes (the kuna analyzer tier) over the
     // parsed object, keeping each pass's facts keyed by id. Read-only; the facts
     // are STASHED here and committed (gated) at `read symbols` — NOT eagerly —
@@ -6508,6 +6506,10 @@ pub(crate) fn bootstrap_object(
     // is structurally untouched.
     let android_jni = crate::kuna_androidjni::load(sleigh.base().unwrap(), &bytes)?;
     crate::kirin_observer::before_analyses(sleigh.base().unwrap()); // (kirin)
+    let readonly_ranges = loader_readonly_ranges(
+        sleigh.base().unwrap().translate().loader_rc().borrow().as_ref(),
+        sleigh.base().unwrap().manage(),
+    ); // (kirin)
     let mut pending_analysis = kuna_analysis::passes::run_default_analyses_per_pass(
         &bytes,
         &loader,
