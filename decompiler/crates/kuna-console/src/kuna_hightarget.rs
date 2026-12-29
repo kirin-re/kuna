@@ -372,12 +372,7 @@ fn stack_storage(fd: &Funcdata, sym: SymbolId) -> Option<(Address, Vec<int4>)> {
 /// grow the local over the frame (a buffer the analysis saw only the start
 /// of) or narrow it.
 fn check_stack_width(addr: &Address, widths: &[int4], ct: &Datatype) -> Result<(), String> {
-    use kuna_decomp::dtype::type_metatype::{TYPE_ARRAY, TYPE_STRUCT, TYPE_UNION};
     let size = widths.iter().copied().max().unwrap_or(0);
-    let composite = matches!(ct.get_metatype(), TYPE_ARRAY | TYPE_STRUCT | TYPE_UNION);
-    if !composite && !widths.contains(&ct.get_size()) {
-        return Err(format!("Storage is {size} bytes, the stated type is {}", ct.get_size()));
-    }
     let end = (ct.get_size() as u64).checked_sub(1).and_then(|last| addr.get_offset().checked_add(last));
     if ct.get_size() > size && addr.get_space().is_some_and(|space| end.is_none_or(|end| end > space.get_highest())) {
         return Err(format!(
