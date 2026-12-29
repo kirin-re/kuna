@@ -388,7 +388,7 @@ fn check_stack_width(addr: &Address, widths: &[int4], ct: &Datatype) -> Result<(
 /// lose the alias between their writes and reads.
 fn check_stack_retype_overlap(
     fd: &Funcdata,
-    target: SymbolId,
+    target: Option<SymbolId>,
     address: &Address,
     size: int4,
 ) -> Result<(), String> {
@@ -398,15 +398,17 @@ fn check_stack_retype_overlap(
     let Some(scope) = fd.get_scope_local() else { return Ok(()) };
     // Definition-scoped bindings may describe distinct incarnations of a slot.
     // This guard concerns independent whole-frame declarations only.
-    if scope.database().symbol(target).mapentry.iter().any(|&entry| {
-        !scope.database().entry(scope.scope_id(), entry).uselimit.empty()
-    }) {
-        return Ok(());
+    if let Some(target) = target {
+        if scope.database().symbol(target).mapentry.iter().any(|&entry| {
+            !scope.database().entry(scope.scope_id(), entry).uselimit.empty()
+        }) {
+            return Ok(());
+        }
     }
     let start = address.get_offset() as u128;
     let end = start + size.max(0) as u128;
     for directive in fd.kuna_directive_symbols() {
-        if !directive.retyped || directive.symbol == target {
+        if !directive.retyped || target == Some(directive.symbol) {
             continue;
         }
         for &mapping in &scope.database().symbol(directive.symbol).mapentry {
@@ -493,11 +495,12 @@ pub fn apply_local(
         }
         LocalTarget::Symbol(sym) => sym,
     };
-    let bound_size = fd
+    let bound = fd
         .kuna_directive_symbols()
         .iter()
         .find(|d| d.symbol == sym)
-        .and_then(|d| d.bound.as_ref().map(|(_, size, _)| *size));
+        .and_then(|d| d.bound.as_ref().map(|(addr, size, _)| (addr.clone(), *size)));
+    let bound_size = bound.as_ref().map(|(_, size)| *size);
     let has_instances = bound_size.is_some() || symbol_storage_has_varnodes(fd, sym);
     let unit_type = fd
         .get_scope_local()
@@ -505,14 +508,23 @@ pub fn apply_local(
         .and_then(|lm| lm.database().symbol(sym).dtype.clone())
         .zip(retype.as_ref())
         .and_then(|(from, to)| kuna_decomp::kuna_stablenames::unit_retype(&from, to));
-    if let (Some(size), Some(ct)) = (bound_size, retype.as_ref()) {
-        check_width(size, ct)?;
-    }
-    if let (None, Some(ct)) = (bound_size, retype.as_ref()) {
-        if let Some((addr, widths)) = stack_storage(fd, sym) {
-            check_stack_width(&addr, &widths, ct)?;
-            check_stack_retype_overlap(fd, sym, &addr, ct.get_size())?;
+    match (bound, retype.as_ref()) {
+        (Some((addr, size)), Some(ct))
+            if addr.get_space().is_some_and(|space| space.get_type() == IPTR_SPACEBASE) =>
+        {
+            check_stack_width(&addr, &[size], ct)?;
+            check_stack_retype_overlap(fd, Some(sym), &addr, ct.get_size())?;
         }
+        (Some((_, size)), Some(ct)) => {
+            check_width(size, ct)?;
+        }
+        (None, Some(ct)) => {
+            if let Some((addr, widths)) = stack_storage(fd, sym) {
+                check_stack_width(&addr, &widths, ct)?;
+                check_stack_retype_overlap(fd, Some(sym), &addr, ct.get_size())?;
+            }
+        }
+        (_, None) => {}
     }
     let retype_given = retype.is_some();
     let parameter = crate::kuna_paramasserts::prepare(fd, sym, retype.as_ref())?;
@@ -834,7 +846,18 @@ fn bind_printed_local(
     ct: Rc<Datatype>,
     lock_type: bool,
 ) -> Result<SymbolId, String> {
-    check_width(target.size, &ct)?;
+    if target
+        .addr
+        .get_space()
+        .is_some_and(|space| space.get_type() == IPTR_SPACEBASE)
+    {
+        check_stack_width(&target.addr, &[target.size], &ct)?;
+        if lock_type && target.usepoint.is_invalid() {
+            check_stack_retype_overlap(fd, None, &target.addr, ct.get_size())?;
+        }
+    } else {
+        check_width(target.size, &ct)?;
+    }
     let scope = fd
         .get_scope_local_mut()
         .ok_or_else(|| "Function has no local scope".to_string())?;
